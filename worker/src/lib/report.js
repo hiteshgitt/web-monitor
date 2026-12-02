@@ -143,6 +143,30 @@ async function patchingFor(env, site, from, now) {
 // One summary of every known vulnerability on the site, by severity, with the highest CVSS and what was (and was
 // not) assessed. Counts come only from checks that ran; a part that did not run is "not assessed", never zero.
 const NORMAL_SEVERITY = { critical: 'critical', high: 'high', moderate: 'medium', medium: 'medium', low: 'low' };
+// OWASP Top 10:2025 coverage of this assessment: which categories the automated checks cover, partly cover or do
+// not cover. Honest by design: injection, access control and design need manual testing for full coverage.
+export const OWASP_2025 = [
+  ['A01', 'Broken Access Control'], ['A02', 'Security Misconfiguration'], ['A03', 'Software Supply Chain Failures'],
+  ['A04', 'Cryptographic Failures'], ['A05', 'Injection'], ['A06', 'Insecure Design'], ['A07', 'Authentication Failures'],
+  ['A08', 'Software or Data Integrity Failures'], ['A09', 'Security Logging and Alerting Failures'], ['A10', 'Mishandling of Exceptional Conditions'],
+];
+export function owaspCoverage({ packages, publicChecks, ruyashield }) {
+  const rs = (yes, no) => (ruyashield ? yes : no);
+  const c = {
+    A01: rs(['partial', 'RuyaShield penetration tests probe path traversal, open redirects and exposed install pages. Authorization rules inside the application need manual review.'], ['not_covered', 'Needs RuyaShield penetration tests or a manual review.']),
+    A02: publicChecks ? ['checked', `Security headers, SSL setup and Safe Browsing${ruyashield ? ', plus RuyaShield checks for exposed files, admin tools, open ports, CORS and DNS' : ''}.`] : ['not_covered', 'The public check has not run yet.'],
+    A03: packages ? ['checked', 'Installed plugins, themes and packages against published CVEs, plus PHP, Node.js and WordPress versions.'] : ['not_covered', 'The integration has not reported its software yet.'],
+    A04: publicChecks ? ['checked', 'SSL/TLS grade, certificate and HTTPS redirect.'] : ['not_covered', 'The public check has not run yet.'],
+    A05: rs(['partial', 'RuyaShield detects SQL injection and reflected XSS on public parameters (when penetration tests are enabled). Logged-in pages, forms and stored XSS need manual testing.'], ['not_covered', 'Needs RuyaShield penetration tests or manual testing.']),
+    A06: ['not_covered', 'Design flaws cannot be found by automated checks; they need a design review.'],
+    A07: rs(['partial', 'RuyaShield checks login over HTTP, username enumeration, XML-RPC and secrets in code. Password policy and session handling need review.'], ['not_covered', 'Needs RuyaShield checks or a manual review.']),
+    A08: ['partial', `Google Safe Browsing${ruyashield ? ', RuyaShield signs of injected code and Web Monitor suspicious-file reports' : ' and Web Monitor suspicious-file scan (when enabled)'}. Update and CI pipelines are not reviewed.`],
+    A09: ['partial', 'Web Monitor alerts on downtime, errors and attacks. Whether the site keeps adequate security logs is not assessed.'],
+    A10: ['partial', 'Error tracking (with the integration) and checks for exposed error logs. Behaviour under unusual input needs manual testing.'],
+  };
+  return OWASP_2025.map(([id, name]) => ({ id, name, status: c[id][0], detail: c[id][1] }));
+}
+
 export function vulnerabilityAssessment({ patching, security, publicChecks, siteHealth, platform }) {
   const counts = { critical: 0, high: 0, medium: 0, low: 0 };
   const add = (severity, n = 1) => { const k = NORMAL_SEVERITY[severity]; if (k) counts[k] += n; };
@@ -188,9 +212,10 @@ export function vulnerabilityAssessment({ patching, security, publicChecks, site
     ...(packagesChecked ? (patching.packages || []).map((p) => ({ kind: p.kind === 'theme' ? 'theme' : p.ecosystem === 'wordpress' ? 'plugin' : 'package', title: `${p.name} ${p.version}${p.cve ? ` (${p.cve})` : ''}`, severity: NORMAL_SEVERITY[p.severity] || 'unknown', cvss: adv(p.cvss), fix: p.fixed ? `Update to ${p.fixed}` : p.fixAbove ? `Update to a version newer than ${p.fixAbove}` : null })) : []),
     ...(patching?.runtime || []).map((r) => ({ kind: 'runtime', title: r.title, severity: NORMAL_SEVERITY[r.severity] || 'high', cvss: r.cvss || null, fix: r.fix })),
     ...(patching?.advisories || []).filter((a) => a.state === 'affected').map((a) => ({ kind: 'release', title: a.title, severity: NORMAL_SEVERITY[a.severity] || 'high', cvss: adv(a.cvss), fix: a.target ? `Update to ${a.target}` : null })),
-    ...(rsAssessed ? (security.top || []).map((f) => ({ kind: 'ruyashield', title: f.title, severity: NORMAL_SEVERITY[f.severity] || f.severity, cvss: f.cvss?.score != null ? { score: Number(f.cvss.score), vector: f.cvss.vector, source: f.cvss.source || 'advisory' } : null, fix: null })) : []),
+    ...(rsAssessed ? (security.top || []).map((f) => ({ kind: 'ruyashield', title: f.title, severity: NORMAL_SEVERITY[f.severity] || f.severity, cvss: f.cvss?.score != null ? { score: Number(f.cvss.score), vector: f.cvss.vector, source: f.cvss.source || 'advisory' } : null, owasp: f.owasp?.id || null, fix: null })) : []),
     ...config.map((c) => ({ ...c, fix: null })),
-  ].sort((a, b) => (b.cvss?.score ?? -1) - (a.cvss?.score ?? -1)).slice(0, 30);
+  ].map((f) => ({ ...f, owasp: f.owasp || (f.kind === 'ruyashield' ? null : 'A03') }))
+    .sort((a, b) => (b.cvss?.score ?? -1) - (a.cvss?.score ?? -1)).slice(0, 30);
   for (const f of findings) if (f.cvss?.score != null) cvssScores.push(f.cvss.score);
   return {
     counts,
@@ -199,6 +224,7 @@ export function vulnerabilityAssessment({ patching, security, publicChecks, site
     highestCvss: cvssScores.length ? Math.max(...cvssScores) : null,
     findings,
     scope,
+    owasp: owaspCoverage({ packages: packagesChecked || Boolean(patching?.runtimeKnown), publicChecks: Boolean(publicChecks), ruyashield: rsAssessed }),
   };
 }
 

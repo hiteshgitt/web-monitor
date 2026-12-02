@@ -36,3 +36,14 @@ test('the assessment lists every finding by CVSS, configuration issues included'
   assert.deepEqual(a.findings.map((f) => [f.kind, f.cvss.score, f.cvss.source]), [['plugin', 8.8, 'advisory'], ['runtime', 8.1, 'rated'], ['configuration', 3.1, 'rated']]);
   assert.equal(a.highestCvss, 8.8);
 });
+
+test('OWASP coverage is honest about what automated checks cannot cover', async () => {
+  const { owaspCoverage } = await import('../src/lib/report.js');
+  const without = owaspCoverage({ packages: true, publicChecks: true, ruyashield: false });
+  assert.equal(without.length, 10);
+  assert.deepEqual(without.map((o) => o.status), ['not_covered', 'checked', 'checked', 'checked', 'not_covered', 'not_covered', 'not_covered', 'partial', 'partial', 'partial']);
+  const withRs = owaspCoverage({ packages: true, publicChecks: true, ruyashield: true });
+  assert.equal(withRs.find((o) => o.id === 'A05').status, 'partial');
+  assert.equal(withRs.find((o) => o.id === 'A06').status, 'not_covered');
+  assert.equal(withRs.filter((o) => o.status === 'checked').length, 3);
+});

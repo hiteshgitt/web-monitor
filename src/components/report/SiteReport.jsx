@@ -173,6 +173,8 @@ const ASSESS_SEVERITIES = [
   ['medium', 'Medium', 'bg-amber-100 text-amber-800'], ['low', 'Low', 'bg-brand-50 text-brand-700'],
 ];
 const FINDING_KIND = { plugin: 'WordPress plugin', theme: 'WordPress theme', package: 'Package', runtime: 'Version', release: 'Security release', ruyashield: 'RuyaShield', configuration: 'Configuration' };
+const OWASP_LABEL = { checked: 'Checked', partial: 'Partly', not_covered: 'Not covered' };
+const OWASP_STYLE = { checked: 'bg-emerald-50 text-emerald-700', partial: 'bg-amber-50 text-amber-800', not_covered: 'bg-canvas text-ink-muted' };
 const AssessmentSection = ({ assessment }) => {
   if (!assessment) return null;
   const assessedAny = assessment.scope.some((s) => s.assessed);
@@ -201,7 +203,7 @@ const AssessmentSection = ({ assessment }) => {
           <h3 className="mt-6 text-[11px] font-extrabold uppercase tracking-widest text-ink-muted">Findings by CVSS</h3>
           <table className="mt-2 w-full text-sm">
             <thead><tr className="text-left text-[10px] font-extrabold uppercase tracking-widest text-ink-muted">
-              <th className="py-2 pr-3">CVSS</th><th className="py-2 pr-3">Severity</th><th className="py-2 pr-3">Finding</th><th className="py-2">Type</th>
+              <th className="py-2 pr-3">CVSS</th><th className="py-2 pr-3">Severity</th><th className="py-2 pr-3">Finding</th><th className="py-2 pr-3">OWASP</th><th className="py-2">Type</th>
             </tr></thead>
             <tbody className="divide-y divide-brand-100">
               {assessment.findings.map((f, i) => (
@@ -211,12 +213,27 @@ const AssessmentSection = ({ assessment }) => {
                   </td>
                   <td className="py-2 pr-3 capitalize whitespace-nowrap">{f.severity}</td>
                   <td className="py-2 pr-3 text-ink">{f.title}{f.fix && <span className="block text-[12px] text-ink-muted">{f.fix}</span>}</td>
+                  <td className="py-2 pr-3 text-[12px] font-bold text-ink-soft whitespace-nowrap">{f.owasp || '—'}</td>
                   <td className="py-2 text-[12px] text-ink-muted whitespace-nowrap">{FINDING_KIND[f.kind] || f.kind}</td>
                 </tr>
               ))}
             </tbody>
           </table>
           <p className="mt-2 text-[12px] text-ink-muted">* Rated by Ruya Lab: a standard CVSS v3.1 vector for the finding type, within its severity. Other scores come from the published advisory (CVE List, OSV.dev or the NVD).</p>
+        </>
+      )}
+      {assessment.owasp && (
+        <>
+          <h3 className="mt-6 text-[11px] font-extrabold uppercase tracking-widest text-ink-muted">OWASP Top 10:2025 coverage</h3>
+          <ul className="mt-2 divide-y divide-brand-100 rounded-xl border border-brand-100">
+            {assessment.owasp.map((o) => (
+              <li key={o.id} className="px-4 py-2.5 text-sm flex gap-3 break-inside-avoid">
+                <span className={`mt-0.5 shrink-0 w-24 text-center py-0.5 h-fit rounded-md text-[10px] font-extrabold uppercase tracking-wider ${OWASP_STYLE[o.status]}`}>{OWASP_LABEL[o.status]}</span>
+                <span className="min-w-0"><span className="font-semibold text-ink">{o.id} {o.name}</span><span className="block text-[12px] text-ink-muted">{o.detail}</span></span>
+              </li>
+            ))}
+          </ul>
+          <p className="mt-2 text-[12px] text-ink-muted">A mapping of automated checks to OWASP categories, not an OWASP certification. Categories marked partly checked or not covered need manual review for full assurance.</p>
         </>
       )}
       <h3 className="mt-6 text-[11px] font-extrabold uppercase tracking-widest text-ink-muted">What was assessed</h3>

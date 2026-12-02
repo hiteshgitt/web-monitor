@@ -47,11 +47,11 @@ export function configFindings(publicChecks) {
   const out = [];
   for (const h of publicChecks.missingHeaders || []) {
     const [issue, severity] = HEADER[h] || ['header.other', 'low'];
-    out.push({ kind: 'configuration', title: `Missing security header: ${h}`, severity, cvss: ratedCvss(issue, severity) });
+    out.push({ kind: 'configuration', title: `Missing security header: ${h}`, severity, cvss: ratedCvss(issue, severity), owasp: 'A02' });
   }
   const grade = String(publicChecks.sslGrade || '').toUpperCase().replace(/[+-]$/, '');
-  if (SSL_SEVERITY[grade]) out.push({ kind: 'configuration', title: `SSL Labs grade ${publicChecks.sslGrade}`, severity: SSL_SEVERITY[grade], cvss: ratedCvss('tls.weak', SSL_SEVERITY[grade]) });
-  if (publicChecks.malware === 'flagged') out.push({ kind: 'configuration', title: 'Listed by Google Safe Browsing', severity: 'high', cvss: ratedCvss('blocklist.listed', 'high') });
+  if (SSL_SEVERITY[grade]) out.push({ kind: 'configuration', title: `SSL Labs grade ${publicChecks.sslGrade}`, severity: SSL_SEVERITY[grade], cvss: ratedCvss('tls.weak', SSL_SEVERITY[grade]), owasp: 'A04' });
+  if (publicChecks.malware === 'flagged') out.push({ kind: 'configuration', title: 'Listed by Google Safe Browsing', severity: 'high', cvss: ratedCvss('blocklist.listed', 'high'), owasp: 'A08' });
   return out;
 }
 
