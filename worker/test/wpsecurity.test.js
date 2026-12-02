@@ -35,3 +35,13 @@ test('suspicious login after failures, new admins and plugin changes', () => {
   const kinds = analyse(all, fresh, now, {}).map((a) => a.kind);
   assert.deepEqual(kinds, ['suspicious', 'admin', 'changes']);
 });
+
+test('the RuyaShield report: failed logins per day and the signals', async () => {
+  const { loginReport } = await import('../src/lib/wpSecurity.js');
+  const all = normalise({ events: [ev(1, 60, 'login_failed'), ev(2, 50, 'login_failed'), ev(3, 40, 'admin_created', '203.0.113.9', 'eviladmin')] });
+  const alerts = analyse(all, all, now, {});
+  const r = loginReport(all, alerts);
+  assert.deepEqual(r.failedByDay, { '2026-12-02': 2 });
+  assert.deepEqual(r.signals.map((s) => [s.kind, s.id]), [['admin_change', 'wm3']]);
+  assert.match(r.signals[0].at, /^2026-12-02T11:59:20/);
+});

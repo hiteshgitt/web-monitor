@@ -356,6 +356,18 @@ async function postSigned(env, path, payload) {
 // check can raise them as findings for an organization that verified this host. `complete` says the list comes
 // from a finished pass; only then may RuyaShield treat a missing file as fixed.
 
+/** WordPress login report for RuyaShield incidents (owners who connected RuyaShield only). */
+export async function shareLoginSignals(env, site, report) {
+  if (!handoffConfigured(env)) return { skipped: 'not-configured' };
+  if (!report.signals.length && !Object.values(report.failedByDay).some((n) => n > 0)) return { skipped: 'nothing' };
+  const connected = await env.DB.prepare('SELECT 1 FROM ruyashield_connections WHERE user_id = ?').bind(site.owner_id).first();
+  if (!connected) return { skipped: 'not-connected' };
+  const host = hostsForUrl(site.url)[0];
+  if (!host) return { skipped: 'no-host' };
+  await postSigned(env, 'logins', { host, observedAt: nowIso(), ...report });
+  return { sent: report.signals.length };
+}
+
 export async function shareFileFindings(env, site, complete) {
   if (!handoffConfigured(env)) return { skipped: 'not-configured' };
   const connected = await env.DB.prepare('SELECT 1 FROM ruyashield_connections WHERE user_id = ?').bind(site.owner_id).first();
