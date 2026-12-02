@@ -178,11 +178,11 @@ const ASSESS_SEVERITIES = [
 const FINDING_KIND = { plugin: 'WordPress plugin', theme: 'WordPress theme', package: 'Package', runtime: 'Version', release: 'Security release', ruyashield: 'RuyaShield', configuration: 'Configuration' };
 const OWASP_LABEL = { checked: 'Checked', partial: 'Partly', not_covered: 'Not covered' };
 const OWASP_STYLE = { checked: 'bg-emerald-50 text-emerald-700', partial: 'bg-amber-50 text-amber-800', not_covered: 'bg-canvas text-ink-muted' };
-const AssessmentSection = ({ assessment }) => {
+const AssessmentSection = ({ assessment, page = true }) => {
   if (!assessment) return null;
   const assessedAny = assessment.scope.some((s) => s.assessed);
   return (
-    <Section page title="Vulnerability assessment" aside="Automated · not a manual penetration test">
+    <Section page={page} title="Vulnerability assessment" aside="Automated · not a manual penetration test">
       {assessedAny ? (
         <div className="grid grid-cols-2 sm:grid-cols-6 print:grid-cols-6 gap-2">
           <div className="col-span-2 rounded-2xl bg-canvas px-4 py-3.5 print:bg-white print:border print:border-brand-100">
@@ -390,7 +390,13 @@ const FieldCard = ({ field, label }) => (
 );
 
 // The detailed report (Pro owner, or a client opening a shared link). In the PDF each part starts on its own page.
-export const FullReport = ({ report }) => {
+// Report types: the full report, or one part of it as its own PDF.
+const REPORT_TYPES = {
+  full: 'Site health report', security: 'Security assessment report', accessibility: 'Accessibility report (WCAG 2.1 AA)', performance: 'Uptime and performance report',
+};
+export const FullReport = ({ report, type = 'full' }) => {
+  const show = (...types) => type === 'full' || types.includes(type);
+  const brk = type === 'full';
   const parts = report.score.parts;
   const u = report.uptime;
   const sp = report.speed;
@@ -400,7 +406,7 @@ export const FullReport = ({ report }) => {
   const sec = report.security;
   return (
     <>
-      <Section title="Overall health" aside={`Weights: uptime ${report.score.weights.uptime}, security ${report.score.weights.security}, speed ${report.score.weights.speed}, SSL & headers ${report.score.weights.publicChecks}`}>
+      {show('performance') && <Section title="Overall health" aside={`Weights: uptime ${report.score.weights.uptime}, security ${report.score.weights.security}, speed ${report.score.weights.speed}, SSL & headers ${report.score.weights.publicChecks}`}>
         <div className="grid gap-6 print:grid-cols-[auto_1fr] items-center">
           {/* On screen the hero shows the score; the PDF shows it here. */}
           <div className="hidden print:block"><ScoreRing score={report.score.overall} /></div>
@@ -428,15 +434,15 @@ export const FullReport = ({ report }) => {
           <Stat label="Open findings" value={sec.open && sec.lastAssessment ? sec.openTotal : '—'} sub={sec.open && sec.lastAssessment ? `${sec.open.critical} critical · ${sec.open.high} high` : 'RuyaShield'} />
         </div>
         <p className="text-xs text-ink-muted mt-5">Parts marked &quot;not measured&quot; have no data for this period and are left out of the score, never counted as a pass.</p>
-      </Section>
+      </Section>}
 
-      <Section title="What to fix first" aside={`${report.actionPlan.length} item${report.actionPlan.length === 1 ? '' : 's'}`}>
+      {show('security', 'performance') && (<Section title="What to fix first" aside={`${report.actionPlan.length} item${report.actionPlan.length === 1 ? '' : 's'}`}>
         <ActionPlan items={report.actionPlan} />
-      </Section>
+      </Section>)}
 
-      <AssessmentSection assessment={report.assessment} />
+      {show('security') && <AssessmentSection assessment={report.assessment} page={brk} />}
 
-      <Section page title="Uptime and response time" aside={`${u.checks.toLocaleString()} checks, one a minute`}>
+      {show('performance') && (<Section page={brk} title="Uptime and response time" aside={`${u.checks.toLocaleString()} checks, one a minute`}>
         <div className="space-y-6 break-inside-avoid">
           <UptimeStrip daily={u.daily} />
           <ResponseBars daily={u.daily} />
@@ -458,9 +464,9 @@ export const FullReport = ({ report }) => {
               rows={[...u.daily].reverse().map((d) => [d.day, d.uptime == null ? '—' : `${d.uptime}%`, d.avgResponseMs == null ? '—' : `${d.avgResponseMs} ms`])} />
           </div>
         )}
-      </Section>
+      </Section>)}
 
-      <Section page title="Speed" aside={sp ? `PageSpeed Insights, ${fmtDate(sp.checkedAt)}` : null}>
+      {show('performance') && (<Section page={brk} title="Speed" aside={sp ? `PageSpeed Insights, ${fmtDate(sp.checkedAt)}` : null}>
         {sp ? (
           <>
             <div className="grid gap-4 md:grid-cols-2 print:grid-cols-2">
@@ -476,9 +482,9 @@ export const FullReport = ({ report }) => {
             ) : <p className="text-sm text-ink-muted mt-2">{sp.field.message || 'No real-visitor data for this site yet.'}</p>}
           </>
         ) : <NotMeasured>No PageSpeed run yet.</NotMeasured>}
-      </Section>
+      </Section>)}
 
-      <Section title="Security" aside={pc ? `Public checks, ${fmtDate(pc.checkedAt)}` : null}>
+      {show('security') && (<Section title="Security" aside={pc ? `Public checks, ${fmtDate(pc.checkedAt)}` : null}>
         {pc ? (
           <>
             <div className="grid grid-cols-2 lg:grid-cols-3 print:grid-cols-3 gap-3">
@@ -496,23 +502,23 @@ export const FullReport = ({ report }) => {
             </div>
           </>
         ) : <NotMeasured>No public security check yet.</NotMeasured>}
-      </Section>
+      </Section>)}
 
-      <SecuritySection security={sec} shared={report.shared} />
+      {show('security') && <SecuritySection security={sec} shared={report.shared} />}
 
-      <PatchingSection patching={report.patching} />
+      {show('security') && <PatchingSection patching={report.patching} />}
 
-      {report.loginActivity && (report.loginActivity.failed > 0 || report.loginActivity.logins > 0 || report.loginActivity.changes.length > 0) && (
+      {show('security') && report.loginActivity && (report.loginActivity.failed > 0 || report.loginActivity.logins > 0 || report.loginActivity.changes.length > 0) && (
         <Section title="Logins and admin activity" aside={`Last ${report.loginActivity.days} days`}>
           <LoginActivityView data={report.loginActivity} />
         </Section>
       )}
 
-      <Section page title="Accessibility (WCAG 2.1 AA)" aside={report.accessibility ? `Scanned ${fmtDate(report.accessibility.checkedAt)}` : null}>
+      {show('accessibility') && (<Section page={brk} title="Accessibility (WCAG 2.1 AA)" aside={report.accessibility ? `Scanned ${fmtDate(report.accessibility.checkedAt)}` : null}>
         {report.accessibility ? <AccessibilityView data={report.accessibility} /> : <NotMeasured>No accessibility scan yet (scans run weekly).</NotMeasured>}
-      </Section>
+      </Section>)}
 
-      <Section page title="Site health" aside={sh?.checkedAt ? `Reported by the site, ${fmtDateTime(sh.checkedAt)}` : null}>
+      {show('performance') && (<Section page={brk} title="Site health" aside={sh?.checkedAt ? `Reported by the site, ${fmtDateTime(sh.checkedAt)}` : null}>
         {sh ? (
           <div className="grid gap-5 md:grid-cols-2 print:grid-cols-2">
             <div className="break-inside-avoid">
@@ -540,9 +546,9 @@ export const FullReport = ({ report }) => {
             )}
           </div>
         ) : <NotMeasured>The site&apos;s integration has not reported health details yet.</NotMeasured>}
-      </Section>
+      </Section>)}
 
-      <Section title="SEO" aside={seo?.score != null ? `Score ${seo.score} / 100` : null}>
+      {show('performance') && (<Section title="SEO" aside={seo?.score != null ? `Score ${seo.score} / 100` : null}>
         {seo ? (
           <>
             <div className="grid grid-cols-2 lg:grid-cols-4 print:grid-cols-4 gap-3">
@@ -558,9 +564,9 @@ export const FullReport = ({ report }) => {
             )}
           </>
         ) : <NotMeasured>The site&apos;s integration has not reported SEO details yet.</NotMeasured>}
-      </Section>
+      </Section>)}
 
-      {report.recommendations.length > 0 && (
+      {type === 'full' && report.recommendations.length > 0 && (
         <Section title="Recommendations from the site">
           <Table head={['Area', 'Recommendation']} rows={report.recommendations.map((r) => [<span className="font-bold text-ink whitespace-nowrap">{r.area}</span>, <span className="text-ink-soft">{r.text}</span>])} />
         </Section>
@@ -589,6 +595,7 @@ const SiteReport = () => {
   const { siteId } = useParams();
   const { isPro } = useAuth();
   const [days, setDays] = useState(30);
+  const [type, setType] = useState('full');
   const [result, setResult] = useState({ key: null, report: null, error: '' });
   const [showUpgrade, setShowUpgrade] = useState(!isPro);
   // Desktop: actions in a sticky sidebar. Phones: period and PDF first, sharing and email after the report.
@@ -638,6 +645,13 @@ const SiteReport = () => {
             className={`py-2 rounded-lg text-xs font-bold whitespace-nowrap transition-colors ${days === p ? 'bg-white text-brand-700 shadow-card' : 'text-ink-soft hover:text-ink'}`}>{p} days</button>
         ))}
       </div>
+      <h2 className="text-[11px] font-extrabold uppercase tracking-widest text-ink-muted mt-4">Report type</h2>
+      <select value={type} onChange={(e) => setType(e.target.value)} className="mt-2 w-full rounded-xl border border-brand-100 px-3 py-2 text-sm" aria-label="Report type">
+        <option value="full">Full report</option>
+        <option value="security">Security assessment</option>
+        <option value="accessibility">Accessibility (WCAG / GIGW)</option>
+        <option value="performance">Uptime and performance</option>
+      </select>
       <button type="button" onClick={() => window.print()} disabled={!report || loading} className="btn-primary w-full justify-center mt-4"><Download size={15} /> <span className="whitespace-nowrap">Download PDF</span></button>
       <p className="text-[11px] text-ink-muted mt-2 text-center">Choose &quot;Save as PDF&quot; in the print window.</p>
     </section>
@@ -648,7 +662,7 @@ const SiteReport = () => {
       <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-5 sm:py-8 space-y-5 print:p-0 print:space-y-4">
         <Link to={`/app?site=${siteId}`} className="print:hidden inline-flex items-center gap-1.5 text-sm font-bold text-brand-700 hover:underline"><ArrowLeft size={16} /> Back to site</Link>
 
-        <ReportHeader report={report} />
+        <ReportHeader report={report} type={type} />
 
         {error && <p className="text-sm text-bad bg-bad-soft rounded-xl px-4 py-3">{error}</p>}
 
@@ -667,7 +681,7 @@ const SiteReport = () => {
             {loading && (
               <div className="bg-white rounded-3xl border border-brand-100 p-8 text-sm text-ink-muted animate-pulse">Building the report…</div>
             )}
-            {report && !loading && <FullReport report={report} />}
+            {report && !loading && <FullReport report={report} type={type} />}
           </main>
 
           {!isDesktop && (
@@ -685,7 +699,8 @@ const SiteReport = () => {
 };
 
 // Cover: a brand hero with the score on screen; a plain title block in the PDF.
-export const ReportHeader = ({ report }) => {
+export const ReportHeader = ({ report, type = 'full' }) => {
+  const kind = REPORT_TYPES[type] || REPORT_TYPES.full;
   const score = report?.score.overall ?? null;
   const [, word] = tone(score);
   const ring = score == null ? '#b9bdd4' : score >= 90 ? '#3cc48c' : score >= 70 ? '#e3b23c' : '#e5536a';
@@ -702,11 +717,11 @@ export const ReportHeader = ({ report }) => {
             {report?.brand ? (
               <div className="flex items-center gap-3">
                 {report.brand.logoUrl && <span className="rounded-xl bg-white px-2.5 py-1.5"><img src={report.brand.logoUrl} alt={report.brand.name || 'Agency logo'} className="h-7 w-auto max-w-[160px] object-contain" /></span>}
-                <span className="text-[11px] font-extrabold uppercase tracking-[0.2em] text-white/80">{report.brand.name ? `${report.brand.name} · ` : ''}Site health report</span>
+                <span className="text-[11px] font-extrabold uppercase tracking-[0.2em] text-white/80">{report.brand.name ? `${report.brand.name} · ` : ''}{kind}</span>
               </div>
             ) : (
               <div className="flex items-center gap-2.5 text-[11px] font-extrabold uppercase tracking-[0.2em] text-white/75">
-                <Logo variant="white" className="h-4" /> Site health report
+                <Logo variant="white" className="h-4" /> {kind}
               </div>
             )}
             <h1 className="text-3xl sm:text-4xl font-extrabold mt-4 tracking-tight truncate">{report?.site.name || 'Loading…'}</h1>
@@ -744,7 +759,7 @@ export const ReportHeader = ({ report }) => {
         <div className="flex items-center justify-between gap-4">
           <div className="flex items-center gap-2 text-xs font-extrabold uppercase tracking-widest text-brand-600">
             {report?.brand?.logoUrl ? <img src={report.brand.logoUrl} alt="" className="h-8 w-auto max-w-[180px] object-contain" /> : <Logo variant="brand" className="h-4" />}
-            {report?.brand?.name ? `${report.brand.name} · Site health report` : 'Site health report'}
+            {report?.brand?.name ? `${report.brand.name} · ${kind}` : kind}
           </div>
           {report?.brand && <span className="flex items-center gap-1.5 text-[10px] text-ink-muted">Powered by <Logo variant="brand" className="h-3" /> Web Monitor</span>}
         </div>
