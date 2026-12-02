@@ -40,4 +40,6 @@ export const PLAN_COMPARISON = [
   { feature: 'Logs, alert center & CSV reports', basic: false, pro: true },
   { feature: 'Client report (PDF) with vulnerability assessment, client links & monthly email', basic: false, pro: true },
   { feature: 'Verifiable Security Assessment Attestation (90 days, QR code)', basic: false, pro: true },
+  { feature: 'Accessibility scans (WCAG 2.1 AA) with score, trend and regression alerts', basic: false, pro: true },
+  { feature: 'Slack and webhook alerts, agency branding on client reports', basic: false, pro: true },
 ];

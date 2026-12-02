@@ -1,0 +1,182 @@
+// Accessibility (WCAG 2.1 AA) scan from the served HTML (Pro). It covers what markup alone can show; colour
+// contrast, focus visibility, keyboard use and reflow need a real browser and are reported as "not checked",
+// never as passed. Home page plus up to four internal pages, weekly, with history for trends and regression alerts.
+import { notificationStatement } from './alerts.js';
+import { internalLinks } from './siteChecks.js';
+import { ApiError, parseJson } from './util.js';
+
+const UA = 'WebMonitor-Accessibility (+https://webmonitor.ruyalab.com)';
+const WEEK_MS = 7 * 24 * 3600e3;
+const PAGE_BYTES = 400000;
+const HISTORY = 26;
+
+// rule → WCAG criterion, impact and fix advice
+export const RULES = {
+  'img-alt': { wcag: '1.1.1', name: 'Non-text Content', level: 'A', impact: 'critical', title: 'Images without alt text', fix: 'Add alt="…" describing the image, or alt="" if it is decorative.' },
+  'input-image-alt': { wcag: '1.1.1', name: 'Non-text Content', level: 'A', impact: 'critical', title: 'Image buttons without alt text', fix: 'Add alt text to <input type="image"> saying what the button does.' },
+  'link-name': { wcag: '2.4.4', name: 'Link Purpose (In Context)', level: 'A', impact: 'critical', title: 'Empty links', fix: 'Give every link visible text, or an aria-label (for icon links), or alt text on its image.' },
+  'link-text': { wcag: '2.4.4', name: 'Link Purpose (In Context)', level: 'A', impact: 'moderate', title: 'Unclear link text ("click here", "read more")', fix: 'Say where the link goes ("Read the pricing guide"), or add an aria-label with the full purpose.' },
+  'button-name': { wcag: '4.1.2', name: 'Name, Role, Value', level: 'A', impact: 'critical', title: 'Buttons without an accessible name', fix: 'Put text in the button, or add aria-label (for icon buttons).' },
+  label: { wcag: '1.3.1', name: 'Info and Relationships', level: 'A', impact: 'critical', title: 'Form fields without labels', fix: 'Connect a <label for="id"> to each field (a placeholder is not a label), or add aria-label.' },
+  'frame-title': { wcag: '4.1.2', name: 'Name, Role, Value', level: 'A', impact: 'serious', title: 'Frames without a title', fix: 'Add title="…" to each <iframe> describing its content (e.g. "Location map").' },
+  'html-lang': { wcag: '3.1.1', name: 'Language of Page', level: 'A', impact: 'serious', title: 'Missing or invalid page language', fix: 'Set <html lang="en"> (or the page\'s language code).' },
+  'page-title': { wcag: '2.4.2', name: 'Page Titled', level: 'A', impact: 'serious', title: 'Missing page title', fix: 'Give every page a descriptive <title>.' },
+  'heading-order': { wcag: '1.3.1', name: 'Info and Relationships', level: 'A', impact: 'moderate', title: 'Skipped heading levels', fix: 'Use headings in order (h1 → h2 → h3) without skipping levels; style them with CSS instead.' },
+  'page-has-h1': { wcag: '1.3.1', name: 'Info and Relationships', level: 'A', impact: 'moderate', title: 'No main heading (h1)', fix: 'Add one <h1> describing the page.' },
+  'meta-viewport': { wcag: '1.4.4', name: 'Resize Text', level: 'AA', impact: 'critical', title: 'Zoom is blocked on mobile', fix: 'Remove user-scalable=no and any maximum-scale below 2 from the viewport meta tag.' },
+  'duplicate-id': { wcag: '4.1.2', name: 'Name, Role, Value', level: 'A', impact: 'moderate', title: 'Duplicate IDs used by labels or ARIA', fix: 'Make ids unique: a label for= or aria-labelledby/aria-describedby pointing at a duplicated id names the wrong element.' },
+  bypass: { wcag: '2.4.1', name: 'Bypass Blocks', level: 'A', impact: 'moderate', title: 'No way to skip to the main content', fix: 'Add a <main> landmark and a "Skip to content" link as the first link on the page.' },
+};
+export const NOT_CHECKED = [
+  { wcag: '1.4.3', name: 'Contrast (Minimum)', level: 'AA' }, { wcag: '2.4.7', name: 'Focus Visible', level: 'AA' },
+  { wcag: '2.1.1', name: 'Keyboard', level: 'A' }, { wcag: '1.4.10', name: 'Reflow', level: 'AA' },
+];
+const IMPACT_POINTS = { critical: 8, serious: 5, moderate: 3 };
+const GENERIC_LINK = /^(click here|here|read more|more|learn more|link|this|go|continue|details|more info|view more)$/i;
+
+const strip = (html) => String(html).replace(/<!--[\s\S]*?-->/g, '').replace(/<(script|style|noscript|template)\b[\s\S]*?<\/\1>/gi, '');
+const attr = (tag, name) => { const m = new RegExp(`\\b${name}\\s*=\\s*(?:"([^"]*)"|'([^']*)'|([^\\s>]+))`, 'i').exec(tag); return m ? (m[1] ?? m[2] ?? m[3] ?? '') : null; };
+const text = (html) => html.replace(/<[^>]+>/g, ' ').replace(/&nbsp;|&#160;/g, ' ').replace(/\s+/g, ' ').trim();
+const snippet = (s) => s.replace(/\s+/g, ' ').slice(0, 120);
+const hidden = (tag) => /aria-hidden\s*=\s*["']?true/i.test(tag) || /\brole\s*=\s*["']?(presentation|none)/i.test(tag);
+const named = (tag) => Boolean((attr(tag, 'aria-label') || '').trim() || attr(tag, 'aria-labelledby') || (attr(tag, 'title') || '').trim());
+const innerName = (inner) => Boolean(text(inner) || /<img\b[^>]*\balt\s*=\s*["'][^"']+["']/i.test(inner) || /<svg\b[\s\S]*?<title>[^<]+<\/title>/i.test(inner) || /aria-label\s*=\s*["'][^"']+/i.test(inner));
+
+/** Accessibility issues in one page's HTML: [{rule, count, examples}]. Pure. */
+export function auditHtml(raw) {
+  const html = strip(raw);
+  const found = new Map();
+  const hit = (rule, example) => { const f = found.get(rule) || { rule, count: 0, examples: [] }; f.count++; if (f.examples.length < 3 && example) f.examples.push(snippet(example)); found.set(rule, f); };
+
+  const htmlTag = /<html\b[^>]*>/i.exec(html)?.[0] || '';
+  if (!/^[a-z]{2,3}(-[A-Za-z0-9]{2,8})*$/.test((attr(htmlTag, 'lang') || '').trim())) hit('html-lang', htmlTag || '<html>');
+  if (!text(/<title\b[^>]*>([\s\S]*?)<\/title>/i.exec(raw)?.[1] || '')) hit('page-title', '<title> missing or empty');
+  const vp = /<meta\b[^>]*name\s*=\s*["']?viewport[^>]*>/i.exec(html)?.[0] || '';
+  const content = (attr(vp, 'content') || '').toLowerCase();
+  const maxScale = /maximum-scale\s*=\s*([\d.]+)/.exec(content);
+  if (/user-scalable\s*=\s*(no|0)/.test(content) || (maxScale && Number(maxScale[1]) < 2)) hit('meta-viewport', vp);
+
+  for (const m of html.matchAll(/<img\b[^>]*>/gi)) if (attr(m[0], 'alt') === null && !hidden(m[0])) hit('img-alt', m[0]);
+  for (const m of html.matchAll(/<input\b[^>]*type\s*=\s*["']?image[^>]*>/gi)) if (!(attr(m[0], 'alt') || '').trim() && !named(m[0])) hit('input-image-alt', m[0]);
+  for (const m of html.matchAll(/<a\b([^>]*)>([\s\S]*?)<\/a>/gi)) {
+    if (attr(m[0], 'href') === null || hidden(m[1])) continue;
+    if (!named(m[1]) && !innerName(m[2])) hit('link-name', m[0]);
+    else if (!named(m[1]) && GENERIC_LINK.test(text(m[2]))) hit('link-text', m[0]);
+  }
+  for (const m of html.matchAll(/<button\b([^>]*)>([\s\S]*?)<\/button>/gi)) if (!hidden(m[1]) && !named(m[1]) && !innerName(m[2])) hit('button-name', m[0]);
+  for (const m of html.matchAll(/<iframe\b[^>]*>/gi)) if (!hidden(m[0]) && !(attr(m[0], 'title') || '').trim() && !named(m[0])) hit('frame-title', m[0]);
+
+  const labelled = new Set([...html.matchAll(/<label\b[^>]*\bfor\s*=\s*["']?([^"'\s>]+)/gi)].map((m) => m[1]));
+  const wrapped = [...html.matchAll(/<label\b[^>]*>([\s\S]*?)<\/label>/gi)].map((m) => m[1]).join(' ');
+  for (const m of html.matchAll(/<(input|select|textarea)\b[^>]*>/gi)) {
+    const type = (attr(m[0], 'type') || 'text').toLowerCase();
+    if (m[1].toLowerCase() === 'input' && /^(hidden|submit|button|reset|image)$/.test(type)) continue;
+    if (hidden(m[0]) || named(m[0])) continue;
+    const id = attr(m[0], 'id');
+    if (id && labelled.has(id)) continue;
+    if (wrapped.includes(m[0])) continue;
+    hit('label', m[0]);
+  }
+
+  const levels = [...html.matchAll(/<h([1-6])\b/gi)].map((m) => Number(m[1]));
+  if (!levels.includes(1)) hit('page-has-h1', 'No <h1> on the page');
+  for (let i = 1; i < levels.length; i++) if (levels[i] > levels[i - 1] + 1) hit('heading-order', `<h${levels[i - 1]}> followed by <h${levels[i]}>`);
+
+  // Duplicate ids matter only when a label or ARIA attribute refers to them (WCAG 2.2 retired 4.1.1 Parsing).
+  const ids = new Map();
+  for (const m of html.matchAll(/\bid\s*=\s*["']([^"']+)["']/gi)) ids.set(m[1], (ids.get(m[1]) || 0) + 1);
+  const referenced = new Set([...labelled, ...[...html.matchAll(/aria-(?:labelledby|describedby|controls)\s*=\s*["']([^"']+)["']/gi)].flatMap((m) => m[1].split(/\s+/))]);
+  for (const [id, n] of ids) if (n > 1 && referenced.has(id)) hit('duplicate-id', `id="${id}" used ${n} times and referenced by a label or ARIA`);
+
+  const firstLinks = [...html.matchAll(/<a\b[^>]*href\s*=\s*["']([^"']*)["']/gi)].slice(0, 5).map((m) => m[1]);
+  if (!/<main\b|role\s*=\s*["']?main/i.test(html) && !firstLinks.some((h) => h.startsWith('#') && h.length > 1)) hit('bypass', 'No <main> landmark and no skip link');
+
+  return [...found.values()];
+}
+
+/** Score and WCAG criterion status from per-page issues. Pure. */
+export function summarize(pages) {
+  const byRule = new Map();
+  for (const p of pages) for (const i of p.issues) {
+    const r = byRule.get(i.rule) || { rule: i.rule, count: 0, pages: [] };
+    r.count += i.count; r.pages.push({ url: p.url, count: i.count, examples: i.examples }); byRule.set(i.rule, r);
+  }
+  let score = 100;
+  for (const r of byRule.values()) score -= IMPACT_POINTS[RULES[r.rule].impact] + Math.min(r.count - 1, 5);
+  const criteria = new Map();
+  for (const [rule, def] of Object.entries(RULES)) {
+    const key = def.wcag;
+    const c = criteria.get(key) || { wcag: key, name: def.name, level: def.level, status: 'pass', issues: 0 };
+    if (byRule.has(rule)) { c.status = 'fail'; c.issues += byRule.get(rule).count; }
+    criteria.set(key, c);
+  }
+  for (const n of NOT_CHECKED) criteria.set(n.wcag, { ...n, status: 'not_checked', issues: 0 });
+  return {
+    score: Math.max(0, Math.min(100, score)),
+    issues: [...byRule.values()].map((r) => ({ ...r, ...RULES[r.rule] })).sort((a, b) => IMPACT_POINTS[b.impact] - IMPACT_POINTS[a.impact] || b.count - a.count),
+    criteria: [...criteria.values()].sort((a, b) => a.wcag.localeCompare(b.wcag, undefined, { numeric: true })),
+  };
+}
+
+async function fetchPage(url) {
+  const res = await fetch(url, { headers: { 'User-Agent': UA, Accept: 'text/html' }, redirect: 'follow', signal: AbortSignal.timeout(15000) });
+  if (!res.ok || !/html/i.test(res.headers.get('content-type') || '')) { await res.body?.cancel(); return null; }
+  const reader = res.body.getReader(); const dec = new TextDecoder(); let html = '';
+  while (html.length < PAGE_BYTES) { const { done, value } = await reader.read(); if (done) break; html += dec.decode(value, { stream: true }); }
+  await reader.cancel().catch(() => {});
+  return { url: res.url || url, html };
+}
+
+export async function scanAccessibility(env, site, at = new Date()) {
+  const home = await fetchPage(site.url);
+  if (!home) throw new ApiError(502, 'The home page could not be read as HTML.');
+  const others = (await Promise.all(internalLinks(home.html, new URL(home.url), 4).map((u) => fetchPage(u).catch(() => null)))).filter(Boolean);
+  const pages = [home, ...others].map((p) => ({ url: p.url, issues: auditHtml(p.html) }));
+  const summary = summarize(pages);
+  const prev = await env.DB.prepare('SELECT score, issues FROM accessibility_scans WHERE website_id = ? ORDER BY checked_at DESC LIMIT 1').bind(site.id).first();
+  const statements = [env.DB.prepare('INSERT INTO accessibility_scans (website_id, checked_at, score, pages, issues, criteria) VALUES (?, ?, ?, ?, ?, ?)')
+    .bind(site.id, at.toISOString(), summary.score, pages.length, JSON.stringify(summary.issues), JSON.stringify(summary.criteria))];
+  // Regression: a rule failing now that passed last time, or the score down 10 or more.
+  if (prev) {
+    const before = new Set((parseJson(prev.issues) || []).map((i) => i.rule));
+    const fresh = summary.issues.filter((i) => !before.has(i.rule));
+    if (fresh.length || summary.score <= prev.score - 10) {
+      statements.push(notificationStatement(env.DB, { userId: site.owner_id, websiteId: site.id, type: 'accessibility',
+        title: fresh.length ? `New accessibility issues on ${site.name}: ${fresh.map((i) => i.title.toLowerCase()).slice(0, 2).join(', ')}` : `Accessibility score on ${site.name} fell to ${summary.score}`,
+        body: `Score ${prev.score} → ${summary.score}. ${fresh.length ? `${fresh.length} new issue type${fresh.length === 1 ? '' : 's'} (WCAG ${fresh.map((i) => i.wcag).join(', ')}).` : ''}` }, at));
+    }
+  }
+  statements.push(env.DB.prepare(`DELETE FROM accessibility_scans WHERE website_id = ? AND checked_at NOT IN
+    (SELECT checked_at FROM accessibility_scans WHERE website_id = ? ORDER BY checked_at DESC LIMIT ${HISTORY})`).bind(site.id, site.id));
+  await env.DB.batch(statements);
+  return { score: summary.score, pages: pages.length, issues: summary.issues.length };
+}
+
+/** Latest scan with history (oldest first) for the report and the panel. */
+export async function readAccessibility(env, siteId) {
+  const { results } = await env.DB.prepare('SELECT checked_at, score, pages, issues, criteria FROM accessibility_scans WHERE website_id = ? ORDER BY checked_at DESC LIMIT ?').bind(siteId, HISTORY).all();
+  if (!results.length) return null;
+  const [latest] = results;
+  return {
+    checkedAt: latest.checked_at, score: latest.score, pages: latest.pages,
+    issues: parseJson(latest.issues) || [], criteria: parseJson(latest.criteria) || [],
+    history: results.map((r) => ({ at: r.checked_at, score: r.score })).reverse(),
+    notChecked: NOT_CHECKED,
+  };
+}
+
+/** One Pro site due for its weekly scan (in the 15-minute run when nothing else is due). */
+export async function scanDueAccessibility(env, at = new Date()) {
+  const before = new Date(at.getTime() - WEEK_MS).toISOString();
+  const site = await env.DB.prepare(`SELECT w.* FROM websites w JOIN users u ON u.id = w.owner_id
+    WHERE w.monitoring_enabled = 1 AND u.status = 'active' AND (u.plan = 'pro' OR u.role = 'admin')
+      AND NOT EXISTS (SELECT 1 FROM accessibility_scans a WHERE a.website_id = w.id AND a.checked_at >= ?)
+    ORDER BY (SELECT MAX(checked_at) FROM accessibility_scans a WHERE a.website_id = w.id) ASC LIMIT 1`).bind(before).first();
+  if (!site) return { skipped: 'none-due' };
+  return { websiteId: site.id, ...(await scanAccessibility(env, site, at)) };
+}
+
+export const accessibilityScanAllowed = async (env, siteId, at = new Date()) => {
+  const last = await env.DB.prepare('SELECT MAX(checked_at) AS t FROM accessibility_scans WHERE website_id = ?').bind(siteId).first();
+  return !last?.t || at.getTime() - Date.parse(last.t) > 10 * 60 * 1000;
+};

@@ -11,6 +11,7 @@ import { requireAdmin } from './lib/adminAuth.js';
 import { authRateLimit, requireAuth, requirePro } from './lib/auth.js';
 import { runMonitoringCycle } from './lib/monitor.js';
 import { scanDueSecurity } from './lib/securityScan.js';
+import { scanDueAccessibility } from './lib/accessibility.js';
 import { scanDueVitals } from './lib/webVitals.js';
 import { refreshRuyaShieldAlerts } from './lib/ruyashield.js';
 import { sweepTrials, syncRuyaLabPlans } from './lib/plans.js';
@@ -186,6 +187,9 @@ export default {
             return { skipped: 'error' };
           });
           console.log('Vitals scan', vitals);
+          if (vitals.skipped === 'none-due') {
+            console.log('Accessibility scan', await scanDueAccessibility(env).catch((error) => ({ error: error.message })));
+          }
         }
       })());
       return;

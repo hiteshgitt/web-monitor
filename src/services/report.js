@@ -48,3 +48,7 @@ export async function fetchPublicAttestation(id) {
 // Agency branding (Pro).
 export const fetchBranding = () => call('/auth/branding');
 export const saveBranding = (body) => call('/auth/branding', { method: 'PUT', body: JSON.stringify(body) });
+
+// Accessibility (WCAG 2.1 AA) scan (Pro).
+export const fetchAccessibility = (siteId) => call(`/websites/${siteId}/accessibility`);
+export const scanAccessibilityNow = (siteId) => call(`/websites/${siteId}/accessibility/scan`, { method: 'POST' });

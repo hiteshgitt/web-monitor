@@ -41,6 +41,7 @@ const FEATURES = [
   { icon: Monitor, title: 'Server agent', text: 'Pro: one command on your VPS. CPU and memory per process, disks and inodes, request floods and XSS / SQL-injection attempts per IP from your nginx or Apache logs, with alerts.', pro: true },
   { icon: CheckCircle2, title: 'Client-ready assessment report', text: 'Pro: one PDF per site with uptime, speed, SSL, vulnerabilities by severity and CVSS, and exactly what was and was not assessed. Share a link or email it monthly, and issue a verifiable Security Attestation when nothing critical or high is open. Automated, not a CERT-In VAPT certificate.', pro: true },
   { icon: Search, title: 'Error tracking and file scan', text: 'Pro: every error with its file, line and stack trace, and a scan for backdoors, web shells and injected code with the exact line.', pro: true },
+  { icon: CheckCircle2, title: 'Accessibility (WCAG 2.1 AA)', text: 'Pro: weekly scans of your key pages for missing alt text, unlabeled forms, empty links and buttons, headings, page language and blocked zoom, each mapped to its WCAG criterion with the fix, a score and alerts when it gets worse.', pro: true },
   { icon: Activity, title: 'Inode monitoring', text: 'The file count on your hosting, read by the integration, with an alert before the limit stops uploads, email and caching. No server access needed.' },
 ];
 

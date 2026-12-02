@@ -1,3 +1,4 @@
+import { accessibilityScanAllowed, readAccessibility, scanAccessibility } from '../lib/accessibility.js';
 import { attestationState, issueAttestation, revokeAttestation } from '../lib/attestation.js';
 import { Hono } from 'hono';
 import { isPro, loadOwnedWebsite, requirePro } from '../lib/auth.js';
@@ -152,6 +153,14 @@ websites.post('/:id/report/shares', requirePro, async (c) => {
 websites.delete('/:id/report/shares/:shareId', requirePro, async (c) => {
   await revokeShare(c.env, c.get('user').id, c.get('website').id, c.req.param('shareId'));
   return c.json({ ok: true });
+});
+
+// Accessibility (WCAG 2.1 AA) scan (Pro).
+websites.get('/:id/accessibility', requirePro, async (c) => c.json(await readAccessibility(c.env, c.get('website').id) || { score: null }));
+websites.post('/:id/accessibility/scan', requirePro, async (c) => {
+  if (!(await accessibilityScanAllowed(c.env, c.get('website').id))) throw new ApiError(429, 'A scan ran in the last 10 minutes. Try again shortly.');
+  await scanAccessibility(c.env, c.get('website'));
+  return c.json(await readAccessibility(c.env, c.get('website').id));
 });
 
 // Security Assessment Attestation (Pro).

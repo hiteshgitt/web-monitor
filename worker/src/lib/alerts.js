@@ -10,6 +10,7 @@ export const ALERT_TYPES = [
   { key: 'plugins', label: 'Plugin updates', description: 'When plugins or packages have updates waiting.' },
   { key: 'ssl', label: 'SSL problems', description: 'When HTTPS stops working on a site.' },
   { key: 'security', label: 'Security', description: 'When a site’s security score drops below 70, or a known vulnerability is found in its PHP, Node.js, WordPress or packages (Pro).' },
+  { key: 'accessibility', label: 'Accessibility', description: 'When new accessibility (WCAG) issues appear on a site or its accessibility score drops (Pro).' },
   { key: 'ruyashield', label: 'RuyaShield findings', description: 'When RuyaShield finds a new critical or high issue on a site, and when they are all fixed.' },
   { key: 'account', label: 'Account and plan', description: 'Pro plan approved or declined.' },
 ];
@@ -22,7 +23,7 @@ export const ADMIN_ALERT_TYPES = [
 // notification.type -> preference key
 const CATEGORY = {
   site_down: 'downtime', site_up: 'downtime', change_suspect: 'downtime', slow: 'slow', slow_ok: 'slow', plugins: 'plugins',
-  ssl_off: 'ssl', ssl_ok: 'ssl', security_low: 'security', vulnerability: 'security', advisory: 'security', advisory_patched: 'security', advisory_ok: 'security', vulnerability_ok: 'security', error_spike: 'downtime', error_spike_ok: 'downtime', error_new: 'components', error_back: 'components', suspicious_file: 'security', suspicious_file_cleared: 'security', filescan_ok: 'security', server_alert: 'components', server_ok: 'components', server_attack: 'security', pro_approved: 'account', pro_declined: 'account', domain_expiry: 'ssl',
+  ssl_off: 'ssl', ssl_ok: 'ssl', security_low: 'security', vulnerability: 'security', advisory: 'security', advisory_patched: 'security', advisory_ok: 'security', vulnerability_ok: 'security', error_spike: 'downtime', error_spike_ok: 'downtime', error_new: 'components', error_back: 'components', suspicious_file: 'security', suspicious_file_cleared: 'security', filescan_ok: 'security', server_alert: 'components', server_ok: 'components', server_attack: 'security', pro_approved: 'account', pro_declined: 'account', domain_expiry: 'ssl', accessibility: 'accessibility',
   pro_ended: 'account', trial_started: 'account', trial_ending: 'account', trial_ended: 'account',
   ruyashield_critical: 'ruyashield', ruyashield_high: 'ruyashield', ruyashield_ok: 'ruyashield',
   component_failed: 'components', component_ok: 'components',

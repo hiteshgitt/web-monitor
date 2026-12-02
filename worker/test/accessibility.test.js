@@ -1,0 +1,35 @@
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { auditHtml, summarize } from '../src/lib/accessibility.js';
+
+const rules = (html) => auditHtml(html).map((i) => i.rule).sort();
+
+test('an accessible page has no issues', () => {
+  const ok = `<html lang="en"><head><title>Home</title><meta name="viewport" content="width=device-width, initial-scale=1"></head><body>
+    <a href="#main">Skip to content</a><main id="main"><h1>Welcome</h1><h2>Services</h2><h3>Web</h3>
+    <img src="a.png" alt="Team photo"><img src="d.png" alt=""><a href="/about">About us</a>
+    <a href="/x" aria-label="Twitter"><svg></svg></a><button><img src="s.svg" alt="Search"></button>
+    <label for="e">Email</label><input id="e" type="email"><label>Name <input type="text"></label>
+    <input type="hidden" name="t"><iframe title="Map" src="m"></iframe></main>
+    <script>var x = '<img src=y>';</script></body></html>`;
+  assert.deepEqual(rules(ok), []);
+});
+
+test('finds the common WCAG failures', () => {
+  const bad = `<html><head><meta name="viewport" content="width=device-width, maximum-scale=1, user-scalable=no"></head><body>
+    <h2>Start</h2><h4>Jump</h4><img src="a.png"><a href="/p"></a><a href="/q">Read more</a><button><i class="icon"></i></button>
+    <input type="text" placeholder="Your email"><select></select><iframe src="v"></iframe><input type="image" src="go.png">
+    <div id="dup"></div><span id="dup"></span><label for="dup">X</label></body></html>`;
+  assert.deepEqual(rules(bad), ['button-name', 'bypass', 'duplicate-id', 'frame-title', 'heading-order', 'html-lang', 'img-alt', 'input-image-alt', 'label', 'link-name', 'link-text', 'meta-viewport', 'page-has-h1', 'page-title']);
+  assert.equal(auditHtml(bad).find((i) => i.rule === 'label').count, 2);
+});
+
+test('summary scores, maps criteria and never passes what was not checked', () => {
+  const s = summarize([{ url: 'https://s/', issues: auditHtml('<html lang="en"><title>T</title><main><h1>x</h1><img src="a"></main></html>') }]);
+  assert.equal(s.score, 92);
+  assert.equal(s.issues[0].wcag, '1.1.1');
+  assert.equal(s.criteria.find((c) => c.wcag === '1.1.1').status, 'fail');
+  assert.equal(s.criteria.find((c) => c.wcag === '3.1.1').status, 'pass');
+  assert.equal(s.criteria.find((c) => c.wcag === '1.4.3').status, 'not_checked');
+  assert.deepEqual(s.criteria.map((c) => c.wcag).slice(0, 3), ['1.1.1', '1.3.1', '1.4.3']);
+});

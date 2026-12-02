@@ -27,6 +27,7 @@ import ErrorsPanel from './errors/ErrorsPanel';
 import ServerPanel from './server/ServerPanel';
 import SuspiciousFilesPanel from './security/SuspiciousFilesPanel';
 import RuyaShieldPanel from './ruyashield/RuyaShieldPanel';
+import AccessibilityPanel from './accessibility/AccessibilityPanel';
 
 // Used and total gigabytes from a saved performance payload. Null until the site has reported disk bytes.
 function transferOf(bandwidth, performance) {
@@ -1506,6 +1507,7 @@ const AdvancedDashboard = ({ selectedWebsite }) => {
         {/* SEO Tab */}
         {activeTab === 'seo' && (
           <div className="space-y-6">
+            <AccessibilityPanel siteId={selectedWebsite._id} />
             <div className="bg-white rounded-2xl shadow-card border border-brand-100 overflow-hidden">
               <div className="px-8 py-6 border-b border-brand-100 flex items-center justify-between bg-linear-to-r from-gray-50 to-white">
                 <h3 className="text-sm font-extrabold text-ink uppercase tracking-widest flex items-center gap-3">
