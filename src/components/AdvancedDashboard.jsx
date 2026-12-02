@@ -28,6 +28,7 @@ import ServerPanel from './server/ServerPanel';
 import SuspiciousFilesPanel from './security/SuspiciousFilesPanel';
 import RuyaShieldPanel from './ruyashield/RuyaShieldPanel';
 import AccessibilityPanel from './accessibility/AccessibilityPanel';
+import LoginActivityPanel from './security/LoginActivityPanel';
 
 // Used and total gigabytes from a saved performance payload. Null until the site has reported disk bytes.
 function transferOf(bandwidth, performance) {
@@ -1403,6 +1404,7 @@ const AdvancedDashboard = ({ selectedWebsite }) => {
               advisories={advancedData?.advisories || []}
             />
             <SuspiciousFilesPanel siteId={selectedWebsite._id} platform={selectedWebsite.platform} />
+            {selectedWebsite.platform === 'wordpress' && <LoginActivityPanel siteId={selectedWebsite._id} />}
             <SecurityScanPanel siteId={selectedWebsite._id} />
             <RuyaShieldPanel siteId={selectedWebsite._id} />
             <div className="bg-white rounded-2xl shadow-card border border-brand-100 overflow-hidden">

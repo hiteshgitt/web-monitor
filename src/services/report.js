@@ -52,3 +52,6 @@ export const saveBranding = (body) => call('/auth/branding', { method: 'PUT', bo
 // Accessibility (WCAG 2.1 AA) scan (Pro).
 export const fetchAccessibility = (siteId) => call(`/websites/${siteId}/accessibility`);
 export const scanAccessibilityNow = (siteId) => call(`/websites/${siteId}/accessibility/scan`, { method: 'POST' });
+
+// WordPress logins and admin activity (Pro, plugin 1.8.0+).
+export const fetchSecurityActivity = (siteId) => call(`/websites/${siteId}/security-activity`);

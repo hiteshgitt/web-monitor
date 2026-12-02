@@ -7,6 +7,7 @@ import ReportEmailPanel from './ReportEmailPanel';
 import AttestationPanel from './AttestationPanel';
 import BrandingPanel from './BrandingPanel';
 import AccessibilityView from '../accessibility/AccessibilityView';
+import LoginActivityView from '../security/LoginActivityView';
 import { REPORT_UPGRADE } from './reportUpgrade';
 import Logo from '../Logo';
 import { fetchSiteReport } from '../../services/report';
@@ -500,6 +501,12 @@ export const FullReport = ({ report }) => {
       <SecuritySection security={sec} shared={report.shared} />
 
       <PatchingSection patching={report.patching} />
+
+      {report.loginActivity && (report.loginActivity.failed > 0 || report.loginActivity.logins > 0 || report.loginActivity.changes.length > 0) && (
+        <Section title="Logins and admin activity" aside={`Last ${report.loginActivity.days} days`}>
+          <LoginActivityView data={report.loginActivity} />
+        </Section>
+      )}
 
       <Section page title="Accessibility (WCAG 2.1 AA)" aside={report.accessibility ? `Scanned ${fmtDate(report.accessibility.checkedAt)}` : null}>
         {report.accessibility ? <AccessibilityView data={report.accessibility} /> : <NotMeasured>No accessibility scan yet (scans run weekly).</NotMeasured>}

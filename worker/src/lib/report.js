@@ -9,6 +9,7 @@ import { cveCvss } from './vulnerabilities.js';
 import { configFindings, runtimeCvss } from './ratings.js';
 import { brandFor } from './branding.js';
 import { readAccessibility } from './accessibility.js';
+import { securityActivity } from './wpSecurity.js';
 
 export const REPORT_PERIODS = [7, 30, 90];
 const MAX_INCIDENTS = 10;
@@ -368,6 +369,7 @@ export async function buildReport(env, userId, site, days, now = new Date()) {
 
   const brand = await brandFor(env, userId).catch(() => null);
   const accessibility = await readAccessibility(env, site.id).catch(() => null);
+  const loginActivity = site.platform === 'wordpress' ? await securityActivity(env, site.id, days, now).catch(() => null) : null;
   const assessment = vulnerabilityAssessment({ patching, security, publicChecks, siteHealth, platform: site.platform });
 
   return {
@@ -386,6 +388,7 @@ export async function buildReport(env, userId, site, days, now = new Date()) {
     patching,
     assessment,
     accessibility,
+    loginActivity,
     actionPlan: actionPlan({ uptime, security, publicChecks, speed, siteHealth, seo, patching }),
   };
 }

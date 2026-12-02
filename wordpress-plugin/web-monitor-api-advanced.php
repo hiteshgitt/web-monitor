@@ -2,7 +2,7 @@
 /**
  * Plugin Name: Web Monitor API (Advanced)
  * Description: Advanced REST API endpoints for the Web Monitor Dashboard. Exposes real, dynamic WordPress health, analytics, performance, SEO and security data (no simulated/random values).
- * Version: 1.7.0
+ * Version: 1.8.0
  * Author: Web Monitor Team
  * Requires at least: 5.6
  * Tested up to: 7.0
@@ -534,6 +534,12 @@ function webmonitor_advanced_register_routes() {
         'permission_callback' => 'webmonitor_advanced_verify_api_key'
     ));
 
+    register_rest_route('webmonitor-advanced/v1', '/security-events', array(
+        'methods' => 'GET',
+        'callback' => 'webmonitor_security_events_endpoint',
+        'permission_callback' => 'webmonitor_advanced_verify_api_key'
+    ));
+
     register_rest_route('webmonitor-advanced/v1', '/recommendations', array(
         'methods' => 'GET',
         'callback' => 'webmonitor_advanced_recommendations',
@@ -718,8 +724,9 @@ function webmonitor_advanced_health_check($request) {
         'site_url' => home_url(),
         'wordpress_version' => get_bloginfo('version'),
         'php_version' => PHP_VERSION,
-        'plugin_version' => '1.7.0',
+        'plugin_version' => '1.8.0',
         'errors' => webmonitor_errors_summary(),
+        'security_events' => webmonitor_security_summary(),
         'components' => $components,
         'security_config' => web_monitor_security_config(),
         'checks' => array(
@@ -1501,3 +1508,106 @@ function webmonitor_core_integrity($scanner) {
 }
 
 ?>
+
+
+// ---------- Security events (since 1.8.0) ----------
+// Logins (failed and successful), new administrators, role changes and plugin/theme changes, kept in a capped buffer
+// (the newest 300) that Web Monitor reads. Wordfence's own login records are added when Wordfence is installed.
+// Passwords are never recorded; usernames and IP addresses are kept only in this buffer.
+
+define('WEBMONITOR_SEC_OPTION', 'webmonitor_security_events');
+define('WEBMONITOR_SEC_MAX', 300);
+
+function webmonitor_client_ip() {
+    $ip = isset($_SERVER['REMOTE_ADDR']) ? $_SERVER['REMOTE_ADDR'] : '';
+    // Behind Cloudflare the visitor's address is in CF-Connecting-IP.
+    if (!empty($_SERVER['HTTP_CF_CONNECTING_IP']) && filter_var($_SERVER['HTTP_CF_CONNECTING_IP'], FILTER_VALIDATE_IP)) {
+        $ip = $_SERVER['HTTP_CF_CONNECTING_IP'];
+    }
+    return filter_var($ip, FILTER_VALIDATE_IP) ? $ip : '';
+}
+
+function webmonitor_security_record($type, $user = '', $detail = '') {
+    $data = get_option(WEBMONITOR_SEC_OPTION, array('next_id' => 1, 'events' => array()));
+    if (!is_array($data) || !isset($data['events'])) { $data = array('next_id' => 1, 'events' => array()); }
+    $data['events'][] = array(
+        'id' => (int) $data['next_id'],
+        't' => time(),
+        'type' => $type,
+        'ip' => webmonitor_client_ip(),
+        'user' => substr(sanitize_user((string) $user, true), 0, 60),
+        'detail' => substr(sanitize_text_field((string) $detail), 0, 120),
+    );
+    $data['next_id'] = (int) $data['next_id'] + 1;
+    if (count($data['events']) > WEBMONITOR_SEC_MAX) { $data['events'] = array_slice($data['events'], -WEBMONITOR_SEC_MAX); }
+    update_option(WEBMONITOR_SEC_OPTION, $data, false);
+}
+
+add_action('wp_login_failed', function ($username) { webmonitor_security_record('login_failed', $username); });
+add_action('wp_login', function ($user_login, $user) {
+    $admin = ($user instanceof WP_User) && user_can($user, 'manage_options');
+    webmonitor_security_record($admin ? 'admin_login' : 'login', $user_login);
+}, 10, 2);
+add_action('user_register', function ($user_id) {
+    $u = get_userdata($user_id);
+    if ($u && in_array('administrator', (array) $u->roles, true)) { webmonitor_security_record('admin_created', $u->user_login); }
+});
+add_action('set_user_role', function ($user_id, $role, $old_roles) {
+    if ($role === 'administrator' && !in_array('administrator', (array) $old_roles, true)) {
+        $u = get_userdata($user_id);
+        webmonitor_security_record('admin_granted', $u ? $u->user_login : (string) $user_id);
+    }
+}, 10, 3);
+add_action('activated_plugin', function ($plugin) { webmonitor_security_record('plugin_activated', '', $plugin); });
+add_action('deactivated_plugin', function ($plugin) { webmonitor_security_record('plugin_deactivated', '', $plugin); });
+add_action('deleted_plugin', function ($plugin, $deleted) { if ($deleted) { webmonitor_security_record('plugin_deleted', '', $plugin); } }, 10, 2);
+add_action('upgrader_process_complete', function ($upgrader, $extra) {
+    if (!is_array($extra) || ($extra['action'] ?? '') !== 'install') { return; }
+    $type = ($extra['type'] ?? '') === 'theme' ? 'theme_installed' : 'plugin_installed';
+    $name = '';
+    if (isset($upgrader->result['destination_name'])) { $name = $upgrader->result['destination_name']; }
+    webmonitor_security_record($type, '', $name);
+}, 10, 2);
+add_action('switch_theme', function ($new_name) { webmonitor_security_record('theme_switched', '', $new_name); });
+
+function webmonitor_security_summary() {
+    $data = get_option(WEBMONITOR_SEC_OPTION, array());
+    $events = isset($data['events']) && is_array($data['events']) ? $data['events'] : array();
+    $day = time() - 86400;
+    $failed = 0;
+    foreach ($events as $e) { if ($e['type'] === 'login_failed' && $e['t'] >= $day) { $failed++; } }
+    return array('last_id' => isset($data['next_id']) ? (int) $data['next_id'] - 1 : 0, 'failed_logins_24h' => $failed, 'wordfence' => webmonitor_wordfence_table() !== null);
+}
+
+function webmonitor_wordfence_table() {
+    global $wpdb;
+    foreach (array($wpdb->base_prefix . 'wflogins', $wpdb->base_prefix . 'wfLogins') as $t) {
+        if ($wpdb->get_var($wpdb->prepare('SHOW TABLES LIKE %s', $t)) === $t) { return $t; }
+    }
+    return null;
+}
+
+function webmonitor_security_events_endpoint($request) {
+    global $wpdb;
+    $data = get_option(WEBMONITOR_SEC_OPTION, array());
+    $events = isset($data['events']) && is_array($data['events']) ? $data['events'] : array();
+    $wordfence = array();
+    $table = webmonitor_wordfence_table();
+    if ($table) {
+        // Wordfence records every login attempt; only the last 24 hours, newest 200.
+        $rows = $wpdb->get_results($wpdb->prepare(
+            "SELECT id, ctime, fail, action, username, INET6_NTOA(IP) AS ip FROM {$table} WHERE ctime > %d ORDER BY ctime DESC LIMIT 200",
+            time() - 86400
+        ), ARRAY_A);
+        foreach ((array) $rows as $r) {
+            $wordfence[] = array('id' => 'wf' . $r['id'], 't' => (int) $r['ctime'], 'type' => ((int) $r['fail'] === 1) ? 'login_failed' : 'login',
+                'ip' => (string) $r['ip'], 'user' => substr((string) $r['username'], 0, 60), 'detail' => substr((string) $r['action'], 0, 60), 'source' => 'wordfence');
+        }
+    }
+    return rest_ensure_response(array(
+        'last_id' => isset($data['next_id']) ? (int) $data['next_id'] - 1 : 0,
+        'events' => array_values($events),
+        'wordfence' => $wordfence,
+        'now' => time(),
+    ));
+}

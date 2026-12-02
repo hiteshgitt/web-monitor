@@ -1,3 +1,4 @@
+import { securityActivity } from '../lib/wpSecurity.js';
 import { accessibilityScanAllowed, readAccessibility, scanAccessibility } from '../lib/accessibility.js';
 import { attestationState, issueAttestation, revokeAttestation } from '../lib/attestation.js';
 import { Hono } from 'hono';
@@ -154,6 +155,9 @@ websites.delete('/:id/report/shares/:shareId', requirePro, async (c) => {
   await revokeShare(c.env, c.get('user').id, c.get('website').id, c.req.param('shareId'));
   return c.json({ ok: true });
 });
+
+// WordPress logins and admin activity (Pro, integration 1.8.0+).
+websites.get('/:id/security-activity', requirePro, async (c) => c.json(await securityActivity(c.env, c.get('website').id)));
 
 // Accessibility (WCAG 2.1 AA) scan (Pro).
 websites.get('/:id/accessibility', requirePro, async (c) => c.json(await readAccessibility(c.env, c.get('website').id) || { score: null }));

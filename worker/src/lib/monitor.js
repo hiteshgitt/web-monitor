@@ -1,5 +1,6 @@
 // Health checks of monitored sites (ported from the Express monitoringService) and how results are recorded.
 import { errorsSummaryFrom, hasNewErrors, syncErrorGroups } from './errorTracking.js';
+import { securitySummaryFrom, syncSecurityEvents } from './wpSecurity.js';
 import { filescanDue, syncFileScan } from './fileScan.js';
 import { fetchIntegration } from '../routes/advanced.js';
 import { alertStatements } from './alerts.js';
@@ -239,6 +240,7 @@ async function checkWordPress(site, withDetails) {
     runtime: runtimeFrom(health.data),
     securityConfig: securityConfigFrom(health.data),
     errorsSummary: errorsSummaryFrom(health.data),
+    securityEvents: securitySummaryFrom(health.data),
   };
   if (withDetails) {
     const parts = await Promise.all(['analytics', 'performance', 'seo', 'security'].map((ep) => (
@@ -301,6 +303,7 @@ async function checkApiIntegration(site, frameworkName, withDetails = false) {
     runtime: runtimeFrom(health.data),
     securityConfig: securityConfigFrom(health.data),
     errorsSummary: errorsSummaryFrom(health.data),
+    securityEvents: securitySummaryFrom(health.data),
   };
   if (withDetails) {
     const parts = await Promise.all(['analytics', 'performance', 'seo', 'security'].map((ep) => (
@@ -404,6 +407,10 @@ export function recordCheckStatements(db, site, result, at = new Date()) {
       statements.push(db.prepare(`UPDATE websites SET errors_summary = ?${hasNewErrors(stored, result.errorsSummary) ? ', errors_pending = 1' : ''} WHERE id = ?`)
         .bind(JSON.stringify(next), site.id));
     }
+  }
+  // WordPress security events (1.8.0+): fetch the buffer when the newest event id moved.
+  if (result.securityEvents && result.securityEvents.lastId > (Number(site.sec_last_id) || 0) && !site.sec_pending) {
+    statements.push(db.prepare('UPDATE websites SET sec_pending = 1 WHERE id = ?').bind(site.id));
   }
   if (result.securityConfig) {
     const json = JSON.stringify(result.securityConfig);
@@ -542,6 +549,19 @@ export async function runMonitoringCycle(env, scheduledTime = Date.now()) {
       else await env.DB.prepare('UPDATE websites SET errors_pending = 0 WHERE id = ?').bind(site.id).run();
     } catch (error) {
       console.error('error sync failed', site.id, error.message);
+    }
+  }
+
+  // WordPress security events for Pro sites whose newest event moved (logins, admins, plugin changes).
+  const secPending = sites.filter((s) => s.sec_pending && s.owner_pro && s.platform === 'wordpress').slice(0, Math.max(0, Math.min(2, budget)));
+  budget -= secPending.length;
+  for (const site of secPending) {
+    try {
+      const payload = await fetchIntegration(site, 'security-events');
+      if (payload && !payload.error) await syncSecurityEvents(env, site, payload, at);
+      else await env.DB.prepare('UPDATE websites SET sec_pending = 0 WHERE id = ?').bind(site.id).run();
+    } catch (error) {
+      console.error('security events sync failed', site.id, error.message);
     }
   }
 
