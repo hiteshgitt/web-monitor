@@ -2,7 +2,7 @@
 /**
  * Plugin Name: Web Monitor API (Advanced)
  * Description: Advanced REST API endpoints for the Web Monitor Dashboard. Exposes real, dynamic WordPress health, analytics, performance, SEO and security data (no simulated/random values).
- * Version: 1.8.0
+ * Version: 1.8.1
  * Author: Web Monitor Team
  * Requires at least: 5.6
  * Tested up to: 7.0
@@ -724,7 +724,7 @@ function webmonitor_advanced_health_check($request) {
         'site_url' => home_url(),
         'wordpress_version' => get_bloginfo('version'),
         'php_version' => PHP_VERSION,
-        'plugin_version' => '1.8.0',
+        'plugin_version' => '1.8.1',
         'errors' => webmonitor_errors_summary(),
         'security_events' => webmonitor_security_summary(),
         'components' => $components,
@@ -1507,7 +1507,6 @@ function webmonitor_core_integrity($scanner) {
     return array('status' => $findings ? 'issues' : 'ok', 'checked_at' => gmdate('c'), 'version' => $wp_version, 'findings' => $findings);
 }
 
-?>
 
 
 // ---------- Security events (since 1.8.0) ----------
