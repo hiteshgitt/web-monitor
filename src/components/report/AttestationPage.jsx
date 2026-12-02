@@ -84,6 +84,7 @@ const AttestationPage = () => {
               <div className="mt-1">Verification ID <span className="font-mono text-ink">{a.id}</span></div>
               <div className="mt-1 break-all">Verify at <span className="font-mono">{a.url}</span></div>
               <div className="mt-1 break-all">Snapshot SHA-256 <span className="font-mono">{a.sha256}</span></div>
+              <div className="mt-1">This attestation and its website badge apply only to <span className="font-mono text-ink">{host}</span>.</div>
             </div>
             <p className="leading-relaxed">{a.disclaimer} * CVSS rated by Ruya Lab for the finding type.</p>
           </footer>

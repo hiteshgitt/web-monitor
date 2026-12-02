@@ -10,6 +10,8 @@ const AttestationPanel = ({ siteId }) => {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
   const [copied, setCopied] = useState(false);
+  const [theme, setTheme] = useState('dark');
+  const [codeCopied, setCodeCopied] = useState(false);
   const load = useCallback(() => fetchAttestation(siteId).then(setState).catch((e) => setError(e.message)), [siteId]);
   useEffect(() => { load(); }, [load]);
 
@@ -24,6 +26,10 @@ const AttestationPanel = ({ siteId }) => {
   const copy = async () => { await navigator.clipboard.writeText(state.latest.url).catch(() => {}); setCopied(true); setTimeout(() => setCopied(false), 1500); };
   const latest = state?.latest;
   const valid = latest?.status === 'valid';
+  const origin = latest ? new URL(latest.url).origin : '';
+  const badgeSrc = latest ? `${origin}/api/badge/${latest.id}.svg${theme === 'light' ? '?theme=light' : ''}` : '';
+  const embed = latest ? `<a href="${latest.url}" target="_blank" rel="noopener"><img src="${badgeSrc}" alt="Security checked and monitored 24/7: verify this site" width="330" height="72"></a>` : '';
+  const copyEmbed = async () => { await navigator.clipboard.writeText(embed).catch(() => {}); setCodeCopied(true); setTimeout(() => setCodeCopied(false), 1500); };
 
   return (
     <section className="bg-white rounded-3xl border border-brand-100 p-5 shadow-card">
@@ -41,6 +47,25 @@ const AttestationPanel = ({ siteId }) => {
               <button type="button" onClick={revoke} disabled={busy} className="font-bold text-bad hover:underline">Revoke</button>
             </div>
           )}
+        </div>
+      )}
+      {valid && (
+        <div className="mt-4">
+          <div className="flex items-center justify-between">
+            <span className="text-[11px] font-extrabold uppercase tracking-widest text-ink-muted">Website badge</span>
+            <span className="flex rounded-lg bg-canvas p-0.5 text-[11px] font-bold">
+              {['dark', 'light'].map((t) => (
+                <button key={t} type="button" onClick={() => setTheme(t)} className={`px-2 py-0.5 rounded-md capitalize ${theme === t ? 'bg-white shadow-card text-brand-700' : 'text-ink-soft'}`}>{t}</button>
+              ))}
+            </span>
+          </div>
+          <div className={`mt-2 rounded-xl p-2 flex justify-center ${theme === 'dark' ? 'bg-[#0b0a10]' : 'bg-canvas'}`}>
+            <img src={badgeSrc} alt="Website badge preview" className="w-full max-w-[330px] h-auto" />
+          </div>
+          <button type="button" onClick={copyEmbed} className="mt-2 w-full inline-flex items-center justify-center gap-1.5 rounded-xl border border-brand-200 py-2 text-xs font-bold text-brand-700 hover:bg-brand-50">
+            {codeCopied ? <Check size={13} /> : <Copy size={13} />} {codeCopied ? 'Embed code copied' : 'Copy embed code'}
+          </button>
+          <p className="mt-1.5 text-[11px] text-ink-muted leading-relaxed">Paste it into the site footer (WordPress: Appearance → Widgets → Custom HTML). It updates itself and turns grey if the attestation expires or is revoked.</p>
         </div>
       )}
       {state && (state.eligible ? (

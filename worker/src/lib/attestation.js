@@ -76,6 +76,22 @@ export async function revokeAttestation(env, userId, siteId, id) {
   if (!r.meta?.changes) throw new ApiError(404, 'Attestation not found or already revoked.');
 }
 
+/** Live badge data: state, whether RuyaShield assessed the site at issue, and 30-day uptime now. */
+export async function badgeData(env, id) {
+  if (!/^[a-f0-9]{24}$/.test(String(id || ''))) return null;
+  const row = await env.DB.prepare('SELECT * FROM site_attestations WHERE id = ?').bind(id).first();
+  if (!row) return null;
+  const snap = parseJson(row.snapshot) || {};
+  const since = new Date(Date.now() - 30 * 86400e3).toISOString().slice(0, 10);
+  const u = await env.DB.prepare('SELECT SUM(total) AS total, SUM(up) AS up FROM check_days WHERE website_id = ? AND day >= ?').bind(row.website_id, since).first();
+  const host = (() => { try { return new URL(snap.site?.url).host; } catch { return snap.site?.url || ''; } })();
+  return {
+    state: status(row), issuedAt: row.issued_at, host,
+    rsAssessed: Boolean((snap.scope || []).find((s) => s.area.startsWith('RuyaShield'))?.assessed),
+    uptime: u?.total ? Math.round((u.up / u.total) * 1000) / 10 : null,
+  };
+}
+
 /** Public verification: the snapshot as issued, its hash, and whether it is valid, expired or revoked. */
 export async function publicAttestation(env, id) {
   if (!/^[a-f0-9]{24}$/.test(String(id || ''))) throw new ApiError(404, 'No attestation has this ID.');

@@ -1,7 +1,8 @@
 // Web Monitor on Cloudflare Workers.
 // - fetch:     /api/* (everything else is served from the website/dashboard build as static assets)
 // - scheduled: the monitor, once per minute (cron trigger)
-import { publicAttestation } from './lib/attestation.js';
+import { badgeData, publicAttestation } from './lib/attestation.js';
+import { badgeSvg } from './lib/badge.js';
 import { Hono } from 'hono';
 import { cors } from 'hono/cors';
 import { secureHeaders } from 'hono/secure-headers';
@@ -65,6 +66,16 @@ app.get('/verify/:id', async (c) => {
   }
   c.header('Cache-Control', 'no-store');
   return c.json(await publicAttestation(c.env, c.req.param('id')));
+});
+
+// Website badge for an attestation (embedded on the customer's site; cached for an hour).
+app.get('/badge/:file', async (c) => {
+  const id = String(c.req.param('file')).replace(/\.svg$/, '');
+  const data = await badgeData(c.env, id);
+  c.header('Content-Type', 'image/svg+xml; charset=utf-8');
+  c.header('Cache-Control', 'public, max-age=3600');
+  if (!data) return c.body('<svg xmlns="http://www.w3.org/2000/svg" width="1" height="1"/>', 404);
+  return c.body(badgeSvg({ ...data, theme: c.req.query('theme') === 'light' ? 'light' : 'dark' }));
 });
 
 // One-click unsubscribe from a report email (GET from the link, POST from mail clients' unsubscribe button).
