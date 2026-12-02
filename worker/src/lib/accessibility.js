@@ -4,6 +4,7 @@
 import { notificationStatement } from './alerts.js';
 import { internalLinks } from './siteChecks.js';
 import { GIGW_MANUAL, gigwChecks } from './gigw.js';
+import { renderedA11y } from './ruyashield.js';
 import { ApiError, parseJson } from './util.js';
 
 const UA = 'WebMonitor-Accessibility (+https://webmonitor.ruyalab.com)';
@@ -29,6 +30,10 @@ export const RULES = {
   'autocomplete': { wcag: '1.3.5', name: 'Identify Input Purpose', level: 'AA', impact: 'moderate', title: 'Personal-data fields without autocomplete', fix: 'Add autocomplete="name", "email", "tel" etc. to fields that ask for the user\'s own details.' },
   'autoplay-media': { wcag: '1.4.2', name: 'Audio Control', level: 'A', impact: 'serious', title: 'Media that plays automatically', fix: 'Do not autoplay audio or video with sound; if it must, add mute and pause controls and keep it under 3 seconds.' },
   'blink-marquee': { wcag: '2.2.2', name: 'Pause, Stop, Hide', level: 'A', impact: 'serious', title: 'Blinking or scrolling text (marquee)', fix: 'Replace <marquee>/<blink> with static text, or give moving content a pause button.' },
+  'color-contrast': { wcag: '1.4.3', name: 'Contrast (Minimum)', level: 'AA', impact: 'serious', title: 'Text with too little contrast', fix: 'Darken the text or lighten the background until the contrast is at least 4.5:1 (3:1 for large text); check with the colours shown.' },
+  reflow: { wcag: '1.4.10', name: 'Reflow', level: 'AA', impact: 'serious', title: 'Page scrolls sideways on a narrow screen', fix: 'At 320 px wide the page must fit without horizontal scrolling: remove fixed widths, let tables and images shrink or scroll inside their own box.' },
+  'focus-visible': { wcag: '2.4.7', name: 'Focus Visible', level: 'AA', impact: 'serious', title: 'No visible focus when using the keyboard', fix: 'Do not remove the focus outline (outline: none); give links and buttons a clear :focus-visible style.' },
+  'keyboard-trap': { wcag: '2.1.2', name: 'No Keyboard Trap', level: 'A', impact: 'critical', title: 'Keyboard focus gets stuck', fix: 'Make sure Tab can always move on (e.g. out of embedded widgets, menus and modals) and that Escape closes overlays.' },
   bypass: { wcag: '2.4.1', name: 'Bypass Blocks', level: 'A', impact: 'moderate', title: 'No way to skip to the main content', fix: 'Add a <main> landmark and a "Skip to content" link as the first link on the page.' },
 };
 export const NOT_CHECKED = [
@@ -107,8 +112,26 @@ export function auditHtml(raw) {
   return [...found.values()];
 }
 
-/** Score and WCAG criterion status from per-page issues. Pure. */
-export function summarize(pages) {
+/** Issues from the rendered checks, per page, in the same shape as auditHtml(). Pure. */
+export function renderedIssues(r) {
+  const out = [];
+  if (r.contrast?.failures) out.push({ rule: 'color-contrast', count: r.contrast.failures, examples: r.contrast.examples || [] });
+  if (r.reflow && !r.reflow.ok) out.push({ rule: 'reflow', count: 1, examples: [`${r.reflow.overflowPx}px wider than a 320px screen`] });
+  if (r.focus?.missing) out.push({ rule: 'focus-visible', count: r.focus.missing, examples: r.focus.examples || [] });
+  if (r.keyboard?.trap) out.push({ rule: 'keyboard-trap', count: 1, examples: ['Tab stays on the same element'] });
+  return out;
+}
+
+/** Score and WCAG criterion status from per-page issues; `rendered` (or null) are the browser results. Pure. */
+export function summarize(pages, rendered = null) {
+  const ok = (rendered || []).filter((r) => !r.error);
+  if (ok.length) {
+    pages = pages.map((p) => ({ ...p }));
+    for (const r of ok) {
+      const target = pages.find((p) => p.url === r.url) || pages[0];
+      target.issues = [...target.issues, ...renderedIssues(r)];
+    }
+  }
   const byRule = new Map();
   for (const p of pages) for (const i of p.issues) {
     const r = byRule.get(i.rule) || { rule: i.rule, count: 0, pages: [] };
@@ -123,7 +146,21 @@ export function summarize(pages) {
     if (byRule.has(rule)) { c.status = 'fail'; c.issues += byRule.get(rule).count; }
     criteria.set(key, c);
   }
-  for (const n of NOT_CHECKED) criteria.set(n.wcag, { ...n, status: 'not_checked', issues: 0 });
+  const BROWSER = new Set(['1.4.3', '1.4.10', '2.4.7', '2.1.2']);
+  for (const [wcag, c] of criteria) {
+    if (BROWSER.has(wcag) && !ok.length) criteria.set(wcag, { ...c, status: 'not_checked', issues: 0 });
+  }
+  if (ok.length) {
+    const reached = ok.reduce((n, r) => n + (r.keyboard?.reached || 0), 0);
+    const focusable = ok.reduce((n, r) => n + (r.keyboard?.focusable || 0), 0);
+    const checked = ok.reduce((n, r) => n + (r.focus?.checked || 0), 0);
+    for (const [wcag, note] of [['1.4.3', `${ok.length} page${ok.length === 1 ? '' : 's'} rendered`], ['1.4.10', 'checked at 320 px'], ['2.4.7', `${checked} focus stops checked`], ['2.1.2', `${checked} focus stops checked`]]) {
+      const c = criteria.get(wcag); if (c) criteria.set(wcag, { ...c, note });
+    }
+    criteria.set('2.1.1', { wcag: '2.1.1', name: 'Keyboard', level: 'A', status: 'review', issues: 0, note: `Tab reached ${reached} of ${focusable} focusable elements in the first 40 presses; confirm every function works by keyboard` });
+  } else {
+    criteria.set('2.1.1', { wcag: '2.1.1', name: 'Keyboard', level: 'A', status: 'not_checked', issues: 0 });
+  }
   return {
     score: Math.max(0, Math.min(100, score)),
     issues: [...byRule.values()].map((r) => ({ ...r, ...RULES[r.rule] })).sort((a, b) => IMPACT_POINTS[b.impact] - IMPACT_POINTS[a.impact] || b.count - a.count),
@@ -145,7 +182,9 @@ export async function scanAccessibility(env, site, at = new Date()) {
   if (!home) throw new ApiError(502, 'The home page could not be read as HTML.');
   const others = (await Promise.all(internalLinks(home.html, new URL(home.url), 4).map((u) => fetchPage(u).catch(() => null)))).filter(Boolean);
   const pages = [home, ...others].map((p) => ({ url: p.url, issues: auditHtml(p.html) }));
-  const summary = summarize(pages);
+  // Contrast, reflow, focus and keyboard need a real browser: RuyaShield renders the home page and one more.
+  const rendered = await renderedA11y(env, [home.url, others[0]?.url].filter(Boolean)).catch((error) => { console.error('rendered a11y failed', error.message); return null; });
+  const summary = summarize(pages, rendered);
   const gigw = site.gigw ? gigwChecks([home, ...others]) : null;
   const prev = await env.DB.prepare('SELECT score, issues FROM accessibility_scans WHERE website_id = ? ORDER BY checked_at DESC LIMIT 1').bind(site.id).first();
   const statements = [env.DB.prepare('INSERT INTO accessibility_scans (website_id, checked_at, score, pages, issues, criteria, gigw) VALUES (?, ?, ?, ?, ?, ?, ?)')

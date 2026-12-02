@@ -356,6 +356,21 @@ async function postSigned(env, path, payload) {
 // check can raise them as findings for an organization that verified this host. `complete` says the list comes
 // from a finished pass; only then may RuyaShield treat a missing file as fixed.
 
+/** Rendered accessibility checks (contrast, reflow, focus, keyboard) run in RuyaShield's headless browser. null if unavailable. */
+export async function renderedA11y(env, urls) {
+  if (!handoffConfigured(env) || !urls.length) return null;
+  const body = JSON.stringify({ urls: urls.slice(0, 2) });
+  const timestamp = String(Math.floor(Date.now() / 1000));
+  const res = await fetch(`${baseUrl(env)}/v1/integrations/webmonitor/a11y`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', 'X-WebMonitor-Timestamp': timestamp, 'X-WebMonitor-Signature': await signHandoff(env.RUYASHIELD_HANDOFF_SECRET, timestamp, body) },
+    body, signal: AbortSignal.timeout(170000),
+  });
+  if (res.status !== 200) { await res.body?.cancel(); return null; }
+  const data = await res.json().catch(() => null);
+  return Array.isArray(data?.results) ? data.results : null;
+}
+
 /** WordPress login report for RuyaShield incidents (owners who connected RuyaShield only). */
 export async function shareLoginSignals(env, site, report) {
   if (!handoffConfigured(env)) return { skipped: 'not-configured' };

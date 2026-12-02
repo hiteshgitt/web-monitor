@@ -33,3 +33,22 @@ test('summary scores, maps criteria and never passes what was not checked', () =
   assert.equal(s.criteria.find((c) => c.wcag === '1.4.3').status, 'not_checked');
   assert.deepEqual(s.criteria.map((c) => c.wcag).slice(0, 3), ['1.1.1', '1.3.1', '1.3.5']);
 });
+
+test('browser results fill contrast, reflow, focus and keyboard', async () => {
+  const { summarize: sum } = await import('../src/lib/accessibility.js');
+  const page = { url: 'https://s/', issues: [] };
+  const rendered = [{ url: 'https://s/', contrast: { failures: 2, examples: ['footer: 3.82'] }, reflow: { ok: true, overflowPx: 0 },
+    focus: { checked: 12, missing: 0, examples: [] }, keyboard: { trap: false, reached: 12, focusable: 20 } }];
+  const s = sum([page], rendered);
+  const c = Object.fromEntries(s.criteria.map((x) => [x.wcag, x]));
+  assert.equal(c['1.4.3'].status, 'fail');
+  assert.equal(c['1.4.10'].status, 'pass');
+  assert.equal(c['2.4.7'].status, 'pass');
+  assert.equal(c['2.1.2'].status, 'pass');
+  assert.equal(c['2.1.1'].status, 'review');
+  assert.match(c['2.1.1'].note, /12 of 20/);
+  assert.equal(s.issues[0].rule, 'color-contrast');
+  assert.equal(s.score, 94);
+  const none = sum([page], [{ url: 'https://s/', error: 'HTTP 503' }]);
+  assert.equal(Object.fromEntries(none.criteria.map((x) => [x.wcag, x.status]))['1.4.3'], 'not_checked');
+});

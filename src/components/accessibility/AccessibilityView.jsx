@@ -1,7 +1,7 @@
 import React from 'react';
 
 const IMPACT = { critical: 'bg-rose-50 text-rose-700', serious: 'bg-orange-50 text-orange-700', moderate: 'bg-amber-50 text-amber-800' };
-const STATUS = { pass: ['Pass', 'bg-emerald-50 text-emerald-700'], fail: ['Fail', 'bg-rose-50 text-rose-700'], not_checked: ['Not checked', 'bg-canvas text-ink-muted'] };
+const STATUS = { pass: ['Pass', 'bg-emerald-50 text-emerald-700'], fail: ['Fail', 'bg-rose-50 text-rose-700'], review: ['Review', 'bg-amber-50 text-amber-800'], not_checked: ['Not checked', 'bg-canvas text-ink-muted'] };
 const fmt = (iso) => new Date(iso).toLocaleDateString(undefined, { day: 'numeric', month: 'short' });
 const tone = (s) => (s >= 90 ? 'text-emerald-600' : s >= 70 ? 'text-amber-600' : 'text-rose-600');
 const GIGW_STYLE = { pass: 'bg-emerald-50 text-emerald-700', fail: 'bg-rose-50 text-rose-700', review: 'bg-amber-50 text-amber-800' };
@@ -70,13 +70,13 @@ const AccessibilityView = ({ data }) => {
             {data.criteria.map((c) => (
               <tr key={c.wcag} className="break-inside-avoid">
                 <td className="py-1.5 pr-3 font-mono text-[12px] text-ink-muted whitespace-nowrap">{c.wcag}</td>
-                <td className="py-1.5 pr-3 text-ink">{c.name} <span className="text-[11px] text-ink-muted">({c.level})</span></td>
+                <td className="py-1.5 pr-3 text-ink">{c.name} <span className="text-[11px] text-ink-muted">({c.level})</span>{c.note && <span className="block text-[11px] text-ink-muted">{c.note}</span>}</td>
                 <td className="py-1.5 text-right"><span className={`px-2 py-0.5 rounded-md text-[10px] font-extrabold uppercase tracking-wider whitespace-nowrap ${STATUS[c.status][1]}`}>{STATUS[c.status][0]}{c.issues ? ` · ${c.issues}` : ''}</span></td>
               </tr>
             ))}
           </tbody>
         </table>
-        <p className="mt-2 text-[12px] text-ink-muted">Automated checks of the page markup. Contrast, focus visibility, keyboard use and reflow need a browser and manual review, so they are marked &quot;Not checked&quot;, never passed. Not a WCAG conformance certification.</p>
+        <p className="mt-2 text-[12px] text-ink-muted">Markup checks on every scanned page; contrast, reflow, focus visibility and keyboard traps are checked in a real browser on the home page and one more page. &quot;Review&quot; means a person should confirm it, and &quot;Not checked&quot; means the browser check could not run: neither is counted as a pass. Not a WCAG conformance certification.</p>
       </div>
     </div>
   );
