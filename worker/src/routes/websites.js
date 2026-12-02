@@ -160,11 +160,17 @@ websites.delete('/:id/report/shares/:shareId', requirePro, async (c) => {
 websites.get('/:id/security-activity', requirePro, async (c) => c.json(await securityActivity(c.env, c.get('website').id)));
 
 // Accessibility (WCAG 2.1 AA) scan (Pro).
-websites.get('/:id/accessibility', requirePro, async (c) => c.json(await readAccessibility(c.env, c.get('website').id) || { score: null }));
+websites.get('/:id/accessibility', requirePro, async (c) => c.json({ ...(await readAccessibility(c.env, c.get('website').id) || { score: null }), gigwEnabled: Boolean(c.get('website').gigw) }));
+websites.put('/:id/gigw', requirePro, async (c) => {
+  const { enabled } = await c.req.json().catch(() => ({}));
+  await c.env.DB.prepare('UPDATE websites SET gigw = ? WHERE id = ?').bind(enabled ? 1 : 0, c.get('website').id).run();
+  return c.json({ gigwEnabled: Boolean(enabled) });
+});
 websites.post('/:id/accessibility/scan', requirePro, async (c) => {
   if (!(await accessibilityScanAllowed(c.env, c.get('website').id))) throw new ApiError(429, 'A scan ran in the last 10 minutes. Try again shortly.');
-  await scanAccessibility(c.env, c.get('website'));
-  return c.json(await readAccessibility(c.env, c.get('website').id));
+  const site = await c.env.DB.prepare('SELECT * FROM websites WHERE id = ?').bind(c.get('website').id).first();
+  await scanAccessibility(c.env, site);
+  return c.json({ ...(await readAccessibility(c.env, site.id)), gigwEnabled: Boolean(site.gigw) });
 });
 
 // Security Assessment Attestation (Pro).

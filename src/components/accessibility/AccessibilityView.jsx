@@ -4,6 +4,7 @@ const IMPACT = { critical: 'bg-rose-50 text-rose-700', serious: 'bg-orange-50 te
 const STATUS = { pass: ['Pass', 'bg-emerald-50 text-emerald-700'], fail: ['Fail', 'bg-rose-50 text-rose-700'], not_checked: ['Not checked', 'bg-canvas text-ink-muted'] };
 const fmt = (iso) => new Date(iso).toLocaleDateString(undefined, { day: 'numeric', month: 'short' });
 const tone = (s) => (s >= 90 ? 'text-emerald-600' : s >= 70 ? 'text-amber-600' : 'text-rose-600');
+const GIGW_STYLE = { pass: 'bg-emerald-50 text-emerald-700', fail: 'bg-rose-50 text-rose-700', review: 'bg-amber-50 text-amber-800' };
 const path = (u) => { try { return new URL(u).pathname; } catch { return u; } };
 
 // Accessibility (WCAG 2.1 AA) results: score with trend, issues by impact with fixes and pages, criteria table.
@@ -45,6 +46,21 @@ const AccessibilityView = ({ data }) => {
             </li>
           ))}
         </ul>
+      )}
+
+      {data.gigw && (
+        <div>
+          <div className="text-[11px] font-extrabold uppercase tracking-widest text-ink-muted">GIGW 3.0 (Government of India) · {data.gigw.checks.filter((c) => c.status === 'pass').length} of {data.gigw.checks.length} visible checkpoints met</div>
+          <ul className="mt-2 divide-y divide-brand-100 rounded-xl border border-brand-100">
+            {data.gigw.checks.map((c, n) => (
+              <li key={`${c.id}-${n}`} className="px-4 py-2 text-sm flex gap-3 break-inside-avoid">
+                <span className={`mt-0.5 shrink-0 w-16 text-center py-0.5 h-fit rounded-md text-[10px] font-extrabold uppercase tracking-wider ${GIGW_STYLE[c.status]}`}>{c.status}</span>
+                <span className="min-w-0"><span className="font-semibold text-ink"><span className="font-mono text-[11px] text-ink-muted">{c.id}</span> {c.title}</span>{c.status !== 'pass' && <span className="block text-[12px] text-ink-muted">{c.fix}</span>}</span>
+              </li>
+            ))}
+          </ul>
+          <p className="mt-2 text-[12px] text-ink-muted">Checkpoints from the official GIGW 3.0 conformity matrix that can be seen on public pages (Q = Quality, L = Lifecycle). Still needs manual review: {data.gigw.manual.join('; ')}. Preparation for an STQC audit, not a certification.</p>
+        </div>
       )}
 
       <div>

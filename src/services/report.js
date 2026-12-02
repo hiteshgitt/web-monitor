@@ -55,3 +55,4 @@ export const scanAccessibilityNow = (siteId) => call(`/websites/${siteId}/access
 
 // WordPress logins and admin activity (Pro, plugin 1.8.0+).
 export const fetchSecurityActivity = (siteId) => call(`/websites/${siteId}/security-activity`);
+export const setGigw = (siteId, enabled) => call(`/websites/${siteId}/gigw`, { method: 'PUT', body: JSON.stringify({ enabled }) });

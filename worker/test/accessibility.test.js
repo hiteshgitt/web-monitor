@@ -9,7 +9,7 @@ test('an accessible page has no issues', () => {
     <a href="#main">Skip to content</a><main id="main"><h1>Welcome</h1><h2>Services</h2><h3>Web</h3>
     <img src="a.png" alt="Team photo"><img src="d.png" alt=""><a href="/about">About us</a>
     <a href="/x" aria-label="Twitter"><svg></svg></a><button><img src="s.svg" alt="Search"></button>
-    <label for="e">Email</label><input id="e" type="email"><label>Name <input type="text"></label>
+    <label for="e">Email</label><input id="e" type="email" autocomplete="email"><label>Name <input type="text"></label>
     <input type="hidden" name="t"><iframe title="Map" src="m"></iframe></main>
     <script>var x = '<img src=y>';</script></body></html>`;
   assert.deepEqual(rules(ok), []);
@@ -31,5 +31,5 @@ test('summary scores, maps criteria and never passes what was not checked', () =
   assert.equal(s.criteria.find((c) => c.wcag === '1.1.1').status, 'fail');
   assert.equal(s.criteria.find((c) => c.wcag === '3.1.1').status, 'pass');
   assert.equal(s.criteria.find((c) => c.wcag === '1.4.3').status, 'not_checked');
-  assert.deepEqual(s.criteria.map((c) => c.wcag).slice(0, 3), ['1.1.1', '1.3.1', '1.4.3']);
+  assert.deepEqual(s.criteria.map((c) => c.wcag).slice(0, 3), ['1.1.1', '1.3.1', '1.3.5']);
 });

@@ -3,6 +3,7 @@
 // never as passed. Home page plus up to four internal pages, weekly, with history for trends and regression alerts.
 import { notificationStatement } from './alerts.js';
 import { internalLinks } from './siteChecks.js';
+import { GIGW_MANUAL, gigwChecks } from './gigw.js';
 import { ApiError, parseJson } from './util.js';
 
 const UA = 'WebMonitor-Accessibility (+https://webmonitor.ruyalab.com)';
@@ -25,6 +26,9 @@ export const RULES = {
   'page-has-h1': { wcag: '1.3.1', name: 'Info and Relationships', level: 'A', impact: 'moderate', title: 'No main heading (h1)', fix: 'Add one <h1> describing the page.' },
   'meta-viewport': { wcag: '1.4.4', name: 'Resize Text', level: 'AA', impact: 'critical', title: 'Zoom is blocked on mobile', fix: 'Remove user-scalable=no and any maximum-scale below 2 from the viewport meta tag.' },
   'duplicate-id': { wcag: '4.1.2', name: 'Name, Role, Value', level: 'A', impact: 'moderate', title: 'Duplicate IDs used by labels or ARIA', fix: 'Make ids unique: a label for= or aria-labelledby/aria-describedby pointing at a duplicated id names the wrong element.' },
+  'autocomplete': { wcag: '1.3.5', name: 'Identify Input Purpose', level: 'AA', impact: 'moderate', title: 'Personal-data fields without autocomplete', fix: 'Add autocomplete="name", "email", "tel" etc. to fields that ask for the user\'s own details.' },
+  'autoplay-media': { wcag: '1.4.2', name: 'Audio Control', level: 'A', impact: 'serious', title: 'Media that plays automatically', fix: 'Do not autoplay audio or video with sound; if it must, add mute and pause controls and keep it under 3 seconds.' },
+  'blink-marquee': { wcag: '2.2.2', name: 'Pause, Stop, Hide', level: 'A', impact: 'serious', title: 'Blinking or scrolling text (marquee)', fix: 'Replace <marquee>/<blink> with static text, or give moving content a pause button.' },
   bypass: { wcag: '2.4.1', name: 'Bypass Blocks', level: 'A', impact: 'moderate', title: 'No way to skip to the main content', fix: 'Add a <main> landmark and a "Skip to content" link as the first link on the page.' },
 };
 export const NOT_CHECKED = [
@@ -88,6 +92,15 @@ export function auditHtml(raw) {
   const referenced = new Set([...labelled, ...[...html.matchAll(/aria-(?:labelledby|describedby|controls)\s*=\s*["']([^"']+)["']/gi)].flatMap((m) => m[1].split(/\s+/))]);
   for (const [id, n] of ids) if (n > 1 && referenced.has(id)) hit('duplicate-id', `id="${id}" used ${n} times and referenced by a label or ARIA`);
 
+  for (const m of html.matchAll(/<input\b[^>]*>/gi)) {
+    const t = (attr(m[0], 'type') || 'text').toLowerCase();
+    const nameish = `${attr(m[0], 'name') || ''} ${attr(m[0], 'id') || ''}`.toLowerCase();
+    const personal = t === 'email' || t === 'tel' || /\b(e-?mail|phone|mobile|tel|first_?name|last_?name|full_?name|your-name|address|postcode|pincode|zip)\b/.test(nameish);
+    if (personal && attr(m[0], 'autocomplete') === null && !/^(hidden|submit|button|search|password)$/.test(t)) hit('autocomplete', m[0]);
+  }
+  for (const m of html.matchAll(/<(audio|video)\b[^>]*>/gi)) if (/\bautoplay\b/i.test(m[0]) && !/\bmuted\b/i.test(m[0])) hit('autoplay-media', m[0]);
+  for (const m of html.matchAll(/<(marquee|blink)\b[^>]*>/gi)) hit('blink-marquee', m[0]);
+
   const firstLinks = [...html.matchAll(/<a\b[^>]*href\s*=\s*["']([^"']*)["']/gi)].slice(0, 5).map((m) => m[1]);
   if (!/<main\b|role\s*=\s*["']?main/i.test(html) && !firstLinks.some((h) => h.startsWith('#') && h.length > 1)) hit('bypass', 'No <main> landmark and no skip link');
 
@@ -133,9 +146,10 @@ export async function scanAccessibility(env, site, at = new Date()) {
   const others = (await Promise.all(internalLinks(home.html, new URL(home.url), 4).map((u) => fetchPage(u).catch(() => null)))).filter(Boolean);
   const pages = [home, ...others].map((p) => ({ url: p.url, issues: auditHtml(p.html) }));
   const summary = summarize(pages);
+  const gigw = site.gigw ? gigwChecks([home, ...others]) : null;
   const prev = await env.DB.prepare('SELECT score, issues FROM accessibility_scans WHERE website_id = ? ORDER BY checked_at DESC LIMIT 1').bind(site.id).first();
-  const statements = [env.DB.prepare('INSERT INTO accessibility_scans (website_id, checked_at, score, pages, issues, criteria) VALUES (?, ?, ?, ?, ?, ?)')
-    .bind(site.id, at.toISOString(), summary.score, pages.length, JSON.stringify(summary.issues), JSON.stringify(summary.criteria))];
+  const statements = [env.DB.prepare('INSERT INTO accessibility_scans (website_id, checked_at, score, pages, issues, criteria, gigw) VALUES (?, ?, ?, ?, ?, ?, ?)')
+    .bind(site.id, at.toISOString(), summary.score, pages.length, JSON.stringify(summary.issues), JSON.stringify(summary.criteria), gigw ? JSON.stringify(gigw) : null)];
   // Regression: a rule failing now that passed last time, or the score down 10 or more.
   if (prev) {
     const before = new Set((parseJson(prev.issues) || []).map((i) => i.rule));
@@ -154,7 +168,7 @@ export async function scanAccessibility(env, site, at = new Date()) {
 
 /** Latest scan with history (oldest first) for the report and the panel. */
 export async function readAccessibility(env, siteId) {
-  const { results } = await env.DB.prepare('SELECT checked_at, score, pages, issues, criteria FROM accessibility_scans WHERE website_id = ? ORDER BY checked_at DESC LIMIT ?').bind(siteId, HISTORY).all();
+  const { results } = await env.DB.prepare('SELECT checked_at, score, pages, issues, criteria, gigw FROM accessibility_scans WHERE website_id = ? ORDER BY checked_at DESC LIMIT ?').bind(siteId, HISTORY).all();
   if (!results.length) return null;
   const [latest] = results;
   return {
@@ -162,6 +176,7 @@ export async function readAccessibility(env, siteId) {
     issues: parseJson(latest.issues) || [], criteria: parseJson(latest.criteria) || [],
     history: results.map((r) => ({ at: r.checked_at, score: r.score })).reverse(),
     notChecked: NOT_CHECKED,
+    gigw: latest.gigw ? { checks: parseJson(latest.gigw) || [], manual: GIGW_MANUAL } : null,
   };
 }
 

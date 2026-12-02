@@ -1,6 +1,6 @@
 import React, { useEffect, useState } from 'react';
 import { Accessibility, RefreshCw } from 'lucide-react';
-import { fetchAccessibility, scanAccessibilityNow } from '../../services/report';
+import { fetchAccessibility, scanAccessibilityNow, setGigw } from '../../services/report';
 import AccessibilityView from './AccessibilityView';
 
 // Advanced tab panel: latest accessibility scan with a "Scan now" button (Pro).
@@ -25,6 +25,13 @@ const AccessibilityPanel = ({ siteId }) => {
         </button>
       </div>
       <div className="p-8">
+        {data && (
+          <label className="mb-5 flex items-start gap-3 rounded-xl bg-canvas px-4 py-3 text-sm cursor-pointer">
+            <input type="checkbox" className="mt-0.5" checked={Boolean(data.gigwEnabled)} disabled={busy}
+              onChange={async (e) => { const on = e.target.checked; setBusy(true); setError(''); try { await setGigw(siteId, on); setData({ ...data, gigwEnabled: on }); } catch (err) { setError(err.message); } finally { setBusy(false); } }} />
+            <span><span className="font-bold text-ink">Government website (GIGW 3.0)</span><span className="block text-[12px] text-ink-muted">Also check the Guidelines for Indian Government Websites: emblem, ownership, last-updated date, mandatory pages and policies, National Portal link, Hindi version and more. Applies from the next scan (press Scan now).</span></span>
+          </label>
+        )}
         {error && <p className="text-sm text-bad mb-3">{error}</p>}
         {data?.score != null ? <AccessibilityView data={data} /> : <p className="text-sm text-ink-muted">{data ? 'Not scanned yet. Scans run weekly, or press Scan now.' : 'Loading…'}</p>}
       </div>
