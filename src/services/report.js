@@ -44,3 +44,7 @@ export async function fetchPublicAttestation(id) {
   if (!response.ok) throw new Error(data.error || 'This attestation could not be loaded.');
   return data;
 }
+
+// Agency branding (Pro).
+export const fetchBranding = () => call('/auth/branding');
+export const saveBranding = (body) => call('/auth/branding', { method: 'PUT', body: JSON.stringify(body) });

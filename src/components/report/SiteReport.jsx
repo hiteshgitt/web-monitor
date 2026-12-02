@@ -5,6 +5,7 @@ import UpgradeModal from '../pro/UpgradeModal';
 import ReportSharePanel from './ReportSharePanel';
 import ReportEmailPanel from './ReportEmailPanel';
 import AttestationPanel from './AttestationPanel';
+import BrandingPanel from './BrandingPanel';
 import { REPORT_UPGRADE } from './reportUpgrade';
 import Logo from '../Logo';
 import { fetchSiteReport } from '../../services/report';
@@ -646,6 +647,7 @@ const SiteReport = () => {
               <AttestationPanel siteId={siteId} />
               <ReportSharePanel siteId={siteId} days={days} />
               <ReportEmailPanel siteId={siteId} />
+              <BrandingPanel />
             </aside>
           ) : <div className="print:hidden">{periodCard}</div>}
 
@@ -661,6 +663,7 @@ const SiteReport = () => {
               <AttestationPanel siteId={siteId} />
               <ReportSharePanel siteId={siteId} days={days} />
               <ReportEmailPanel siteId={siteId} />
+              <BrandingPanel />
             </div>
           )}
         </div>
@@ -684,9 +687,16 @@ export const ReportHeader = ({ report }) => {
         <div className="absolute -bottom-28 left-1/3 w-96 h-60 rounded-full bg-brand-300/20 blur-3xl" aria-hidden="true" />
         <div className="relative flex flex-col-reverse sm:flex-row sm:items-center justify-between gap-6">
           <div className="min-w-0">
-            <div className="flex items-center gap-2.5 text-[11px] font-extrabold uppercase tracking-[0.2em] text-white/75">
-              <Logo variant="white" className="h-4" /> Site health report
-            </div>
+            {report?.brand ? (
+              <div className="flex items-center gap-3">
+                {report.brand.logoUrl && <span className="rounded-xl bg-white px-2.5 py-1.5"><img src={report.brand.logoUrl} alt={report.brand.name || 'Agency logo'} className="h-7 w-auto max-w-[160px] object-contain" /></span>}
+                <span className="text-[11px] font-extrabold uppercase tracking-[0.2em] text-white/80">{report.brand.name ? `${report.brand.name} · ` : ''}Site health report</span>
+              </div>
+            ) : (
+              <div className="flex items-center gap-2.5 text-[11px] font-extrabold uppercase tracking-[0.2em] text-white/75">
+                <Logo variant="white" className="h-4" /> Site health report
+              </div>
+            )}
             <h1 className="text-3xl sm:text-4xl font-extrabold mt-4 tracking-tight truncate">{report?.site.name || 'Loading…'}</h1>
             {report && (
               <>
@@ -719,8 +729,12 @@ export const ReportHeader = ({ report }) => {
       </header>
 
       <header className="hidden print:block pb-4 border-b-2 border-brand-600">
-        <div className="flex items-center gap-2 text-xs font-extrabold uppercase tracking-widest text-brand-600">
-          <Logo variant="brand" className="h-4" /> Site health report
+        <div className="flex items-center justify-between gap-4">
+          <div className="flex items-center gap-2 text-xs font-extrabold uppercase tracking-widest text-brand-600">
+            {report?.brand?.logoUrl ? <img src={report.brand.logoUrl} alt="" className="h-8 w-auto max-w-[180px] object-contain" /> : <Logo variant="brand" className="h-4" />}
+            {report?.brand?.name ? `${report.brand.name} · Site health report` : 'Site health report'}
+          </div>
+          {report?.brand && <span className="flex items-center gap-1.5 text-[10px] text-ink-muted">Powered by <Logo variant="brand" className="h-3" /> Web Monitor</span>}
         </div>
         <h1 className="text-3xl font-extrabold text-ink mt-3">{report?.site.name}</h1>
         {report && (

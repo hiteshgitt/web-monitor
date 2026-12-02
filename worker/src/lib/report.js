@@ -7,6 +7,7 @@ import { readVitals } from './webVitals.js';
 import { ruyashieldForSite } from './ruyashield.js';
 import { cveCvss } from './vulnerabilities.js';
 import { configFindings, runtimeCvss } from './ratings.js';
+import { brandFor } from './branding.js';
 
 export const REPORT_PERIODS = [7, 30, 90];
 const MAX_INCIDENTS = 10;
@@ -364,10 +365,12 @@ export async function buildReport(env, userId, site, days, now = new Date()) {
     publicChecks: publicChecksScore(scan),
   };
 
+  const brand = await brandFor(env, userId).catch(() => null);
   const assessment = vulnerabilityAssessment({ patching, security, publicChecks, siteHealth, platform: site.platform });
 
   return {
     site: { id: site.id, name: site.name, url: site.url, platform: site.platform },
+    brand,
     period: { days, from: from.toISOString(), to: now.toISOString() },
     generatedAt: now.toISOString(),
     score: { overall: overallScore(parts), parts, weights: SCORE_WEIGHTS },

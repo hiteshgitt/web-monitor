@@ -31,6 +31,7 @@ export function snapshotOf(report, issuedAt, validUntil) {
   return {
     v: 1,
     site: { name: report.site.name, url: report.site.url, platform: report.site.platform },
+    preparedBy: report.brand?.name ? { name: report.brand.name, website: report.brand.website } : null,
     issuedAt, validUntil,
     period: { days: report.period.days, from: report.period.from, to: report.period.to },
     result: {

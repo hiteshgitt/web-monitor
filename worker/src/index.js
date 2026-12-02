@@ -3,6 +3,7 @@
 // - scheduled: the monitor, once per minute (cron trigger)
 import { badgeData, publicAttestation } from './lib/attestation.js';
 import { badgeSvg } from './lib/badge.js';
+import { brandLogo } from './lib/branding.js';
 import { Hono } from 'hono';
 import { cors } from 'hono/cors';
 import { secureHeaders } from 'hono/secure-headers';
@@ -66,6 +67,13 @@ app.get('/verify/:id', async (c) => {
   }
   c.header('Cache-Control', 'no-store');
   return c.json(await publicAttestation(c.env, c.req.param('id')));
+});
+
+// Agency logo for branded reports and emails (public, cached a day).
+app.get('/brand-logo/:key', async (c) => {
+  const logo = await brandLogo(c.env, c.req.param('key'));
+  if (!logo) return c.body(null, 404);
+  return c.body(logo.bytes, 200, { 'Content-Type': logo.type, 'Cache-Control': 'public, max-age=86400' });
 });
 
 // Website badge for an attestation (embedded on the customer's site; cached for an hour).

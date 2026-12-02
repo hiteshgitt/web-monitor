@@ -30,3 +30,11 @@ test('the snapshot states the result, scope and the disclaimer', () => {
   assert.match(s.disclaimer, /not a CERT-In empanelled VAPT certificate/);
   assert.equal(s.scope.length, 2);
 });
+
+test('branding: only Pro accounts with a name or logo are branded', async () => {
+  const { brandView } = await import('../src/lib/branding.js');
+  const env = { APP_URL: 'https://wm.example' };
+  assert.equal(brandView(env, { plan: 'free', brand_name: 'Agency' }), null);
+  assert.equal(brandView(env, { plan: 'pro' }), null);
+  assert.deepEqual(brandView(env, { plan: 'pro', brand_name: 'Agency', brand_website: 'https://a.in', brand_logo_key: 'abc' }), { name: 'Agency', website: 'https://a.in', logoUrl: 'https://wm.example/api/brand-logo/abc' });
+});

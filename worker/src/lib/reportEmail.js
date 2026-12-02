@@ -149,7 +149,7 @@ export function renderEmail(report, link, unsubscribeLink, appBase = 'https://we
 <table role="presentation" width="600" cellpadding="0" cellspacing="0" style="width:100%;max-width:600px">
   <tr><td style="padding:0 6px 18px">
     <table role="presentation" width="100%" cellpadding="0" cellspacing="0"><tr>
-      <td><img src="${appBase}/icons/logo-mark-white.png" width="64" height="24" alt="Web Monitor" style="display:block;border:0;height:24px;width:auto"></td>
+      <td>${report.brand ? `<table role="presentation" cellpadding="0" cellspacing="0"><tr>${report.brand.logoUrl ? `<td style="background:#ffffff;border-radius:10px;padding:6px 10px"><img src="${esc(report.brand.logoUrl)}" height="28" alt="${esc(report.brand.name || '')}" style="display:block;border:0;height:28px;width:auto;max-width:160px"></td>` : ''}${report.brand.name ? `<td style="${FONT};font-size:14px;font-weight:800;color:#ffffff;padding-left:10px">${esc(report.brand.name)}</td>` : ''}</tr></table>` : `<img src="${appBase}/icons/logo-mark-white.png" width="64" height="24" alt="Web Monitor" style="display:block;border:0;height:24px;width:auto">`}</td>
       <td align="right" style="${FONT};font-size:11px;letter-spacing:2px;text-transform:uppercase;color:#aab7f0;font-weight:700">Site health report · ${esc(month)}</td>
     </tr></table>
   </td></tr>
@@ -190,7 +190,7 @@ export function renderEmail(report, link, unsubscribeLink, appBase = 'https://we
     </table>
   </td></tr>
   <tr><td align="center" style="padding:22px 12px 0;${FONT};font-size:11px;color:#8a90b2;line-height:1.6">
-    <b style="color:#4a5079">Web Monitor</b> · uptime, speed and security for your sites · by Ruyalab<br>
+    ${report.brand?.name ? `Prepared by <b style="color:#4a5079">${esc(report.brand.name)}</b>${report.brand.website ? ` · <a href="${esc(report.brand.website)}" style="color:#5868cf">${esc(report.brand.website.replace(/^https?:\/\//, ''))}</a>` : ''} · powered by Web Monitor<br>` : '<b style="color:#4a5079">Web Monitor</b> · uptime, speed and security for your sites · by Ruyalab<br>'}
     You receive this because the owner of ${esc(host)} added your address. <a href="${esc(unsubscribeLink)}" style="color:#5868cf">Unsubscribe</a>
   </td></tr>
 </table>

@@ -5,6 +5,7 @@ import { deleteCustomerStatements } from '../lib/accounts.js';
 import { notifyAdmins } from '../lib/alerts.js';
 import { assertActive, checkPassword, hashPassword, needsRehash, requireAuth, signToken } from '../lib/auth.js';
 import { serializeUser } from '../lib/serialize.js';
+import { brandView, saveBranding } from '../lib/branding.js';
 import { newAccountPlan, ruyaLabPlanStatements } from '../lib/plans.js';
 import { finishLogin, ruyaLabConfigured, startLogin } from '../lib/ruyalab.js';
 import { ApiError, newId, nowIso } from '../lib/util.js';
@@ -166,6 +167,8 @@ auth.get('/ruyalab/callback', async (c) => {
 });
 
 auth.get('/me', requireAuth, (c) => c.json({ user: serializeUser(c.get('user')) }));
+auth.get('/branding', requireAuth, (c) => c.json(brandView(c.env, c.get('user')) || { name: null, website: null, logoUrl: null }));
+auth.put('/branding', requireAuth, async (c) => c.json(await saveBranding(c.env, c.get('user'), await c.req.json().catch(() => ({})))));
 
 // Creates the account's public status link the first time it is asked for.
 auth.get('/status-page', requireAuth, async (c) => {

@@ -38,6 +38,7 @@ const AttestationPage = () => {
               <Logo variant="brand" className="h-7" />
               <p className="mt-6 text-[11px] font-extrabold uppercase tracking-[0.25em] text-brand-600">Ruya Lab</p>
               <h1 className="text-2xl sm:text-3xl font-extrabold text-ink tracking-tight mt-1">Security Assessment Attestation</h1>
+              {a.preparedBy?.name && <p className="mt-1 text-sm text-ink-soft">Prepared for the site owner by <strong className="text-ink">{a.preparedBy.name}</strong>{a.preparedBy.website ? <> · <span className="font-mono">{a.preparedBy.website.replace(/^https?:\/\//, '')}</span></> : null}</p>}
             </div>
             {qr && <img src={qr} alt="Verify this attestation" className="w-24 h-24 sm:w-28 sm:h-28" />}
           </header>
