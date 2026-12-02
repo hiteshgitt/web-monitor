@@ -1,5 +1,6 @@
 // Alerts of one account (a customer, or an admin): history (the bell), read state, push preferences and the
 // devices that receive push. The same routes serve both; `accountKey` names the c.var holding the account row.
+import { integrationView, saveIntegrations, testIntegrations } from '../lib/webhooks.js';
 import { Hono } from 'hono';
 import { ADMIN_ALERT_TYPES, ALERT_TYPES, notifyPrefs, wantsPush } from '../lib/alerts.js';
 import { webPushConfigured } from '../lib/push.js';
@@ -54,6 +55,13 @@ export function notificationRoutes({ accountKey, table, types }) {
       webPushPublicKey: webPushConfigured(c.env) ? c.env.VAPID_PUBLIC_KEY : null,
     });
   });
+
+  // Slack and webhook delivery (customers only).
+  if (table === 'users') {
+    notifications.get('/integrations', (c) => c.json(integrationView(c.get(accountKey))));
+    notifications.put('/integrations', async (c) => c.json(await saveIntegrations(c.env, c.get(accountKey), await c.req.json().catch(() => ({})))));
+    notifications.post('/integrations/test', async (c) => c.json(await testIntegrations(c.env, c.get(accountKey))));
+  }
 
   notifications.put('/settings', async (c) => {
     const body = await c.req.json().catch(() => ({}));

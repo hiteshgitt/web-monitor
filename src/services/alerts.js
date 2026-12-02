@@ -97,3 +97,14 @@ export async function disableBrowserPush({ notifyServer = true, api = customer }
   }
   if (browserPushSupported()) await withStore('readwrite', (store) => store.delete('device')).catch(() => {});
 }
+
+// Slack and webhook delivery (customers).
+async function integrationsCall(path, method = 'GET', body) {
+  const response = await apiFetch(`${API_BASE_URL}/notifications/integrations${path}`, { method, headers: { 'Content-Type': 'application/json' }, ...(body ? { body: JSON.stringify(body) } : {}) });
+  const data = await response.json().catch(() => ({}));
+  if (!response.ok) throw new Error(data.error || 'The request failed.');
+  return data;
+}
+export const fetchAlertIntegrations = () => integrationsCall('');
+export const saveAlertIntegrations = (body) => integrationsCall('', 'PUT', body);
+export const testAlertIntegrations = () => integrationsCall('/test', 'POST');

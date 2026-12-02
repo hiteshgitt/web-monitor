@@ -1,3 +1,4 @@
+import AlertIntegrations from './AlertIntegrations';
 import React, { useEffect, useState } from 'react';
 import { X, BellRing, Smartphone, Monitor, Trash2 } from 'lucide-react';
 import {
@@ -126,6 +127,8 @@ const AlertSettingsModal = ({ onClose }) => {
                 </ul>
                 <p className="mt-2 text-[12px] text-ink-muted">Every alert is still listed under the bell, whatever you switch off here.</p>
               </section>
+
+              <AlertIntegrations />
 
               <section>
                 <div className="font-bold text-ink">Your devices</div>

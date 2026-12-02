@@ -4,6 +4,7 @@ import { filescanDue, syncFileScan } from './fileScan.js';
 import { fetchIntegration } from '../routes/advanced.js';
 import { alertStatements } from './alerts.js';
 import { deliverPendingPush } from './push.js';
+import { deliverWebhooks } from './webhooks.js';
 import { DOWN_STATUSES, UP_STATUSES, VALID_STATUSES, dayKey, hourKey, newId, parseJson } from './util.js';
 import { diagnoseNetworkError, diagnoseResponse, errorFor } from './diagnose.js';
 
@@ -479,6 +480,8 @@ export async function checkAndRecord(env, site) {
 // PUSH_REQUESTS are kept for delivering the alerts the run produced.
 const SUBREQUEST_BUDGET = 40;
 const PUSH_REQUESTS = 6;
+// Slack and webhook posts (one each per customer per run); 40 + 6 + 3 stays under the free plan's 50 requests.
+const WEBHOOK_REQUESTS = 3;
 // A site that was up and fails is checked once more before an outage is recorded (a failed WordPress check can
 // cost three requests: wp-json, ?rest_route= and the homepage for the diagnosis).
 const CONFIRM_SITES = 2;
@@ -568,7 +571,8 @@ export async function runMonitoringCycle(env, scheduledTime = Date.now()) {
     await purgeOldHistory(env, at);
   }
   const push = await deliverPendingPush(env, PUSH_REQUESTS, at).catch((error) => ({ pushError: error.message }));
-  return { checked: due.length, detailsRefreshed: detailIds.size, ...push };
+  const hooks = await deliverWebhooks(env, WEBHOOK_REQUESTS, at).catch((error) => ({ hookError: error.message }));
+  return { checked: due.length, detailsRefreshed: detailIds.size, ...push, ...hooks };
 }
 
 export async function purgeOldHistory(env, at = new Date()) {
