@@ -73,6 +73,10 @@ const fieldMetrics = (f) => (f ? {
 function actionPlan({ uptime, security, publicChecks, speed, siteHealth, seo, patching }) {
   const items = [];
   const add = (priority, area, text) => items.push({ priority, area, text });
+  const dl = publicChecks?.domain?.daysLeft;
+  if (dl != null && dl <= 30) add(dl <= 7 ? 'critical' : 'high', 'Domain', dl < 0 ? `Domain ${publicChecks.domain.name} has expired: renew it now.` : `Renew domain ${publicChecks.domain.name}: it expires in ${dl} day${dl === 1 ? '' : 's'}.`);
+  if (publicChecks?.mixedContent?.length) add('medium', 'HTTPS', `Load ${publicChecks.mixedContent.length} resource${publicChecks.mixedContent.length === 1 ? '' : 's'} over HTTPS instead of HTTP (mixed content), starting with ${publicChecks.mixedContent[0]}.`);
+  if (publicChecks?.brokenLinks?.broken?.length) add('low', 'Links', `Fix ${publicChecks.brokenLinks.broken.length} broken link${publicChecks.brokenLinks.broken.length === 1 ? '' : 's'} on the home page, e.g. ${publicChecks.brokenLinks.broken[0].url}.`);
   for (const a of patching?.advisories || []) {
     if (a.state === 'affected') add(a.severity === 'critical' ? 'critical' : 'high', 'Security releases', a.target ? `Upgrade ${a.component} ${a.version} to ${a.target} (${a.title}).` : `${a.title}: ${a.status === 'announced' ? 'apply the mitigation now; the fix is due soon' : 'move to a supported branch'}.`);
   }
@@ -332,6 +336,9 @@ export async function buildReport(env, userId, site, days, now = new Date()) {
     missingHeaders: scan.headers?.missing || [],
     headersChecked: scan.headers?.checked ?? null,
     threats: (scan.malware?.threats || []).map((t) => (typeof t === 'string' ? t : t?.threatType || '')).filter(Boolean),
+    domain: scan.domain?.expiresAt ? { name: scan.domain.domain, expiresAt: scan.domain.expiresAt, daysLeft: Math.floor((Date.parse(scan.domain.expiresAt) - Date.now()) / 86400e3) } : null,
+    mixedContent: scan.headers?.mixedContent || [],
+    brokenLinks: scan.links ? { checked: scan.links.checked, broken: scan.links.broken.map((b) => ({ url: b.url, status: b.status })) } : null,
   } : null;
 
   // ----- RuyaShield -----

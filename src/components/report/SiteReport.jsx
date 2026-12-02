@@ -486,6 +486,11 @@ export const FullReport = ({ report }) => {
             <p className="mt-4 text-sm text-ink-soft">
               {pc.missingHeaders.length ? <>Missing: <span className="font-semibold text-ink">{pc.missingHeaders.join(', ')}</span>.</> : 'All checked security headers are present.'}
             </p>
+            <div className="mt-4 grid grid-cols-1 sm:grid-cols-3 print:grid-cols-3 gap-3">
+              <Stat label="Domain expiry" value={pc.domain ? (pc.domain.daysLeft < 0 ? 'Expired' : `${pc.domain.daysLeft} days`) : '—'} sub={pc.domain ? `${pc.domain.name} · ${fmtDate(pc.domain.expiresAt)}` : 'Not published by the registry'} />
+              <Stat label="Mixed content" value={pc.mixedContent ? pc.mixedContent.length : '—'} sub={pc.mixedContent?.length ? 'HTTP resources on the HTTPS home page' : 'None on the home page'} />
+              <Stat label="Broken links" value={pc.brokenLinks ? pc.brokenLinks.broken.length : '—'} sub={pc.brokenLinks ? `of ${pc.brokenLinks.checked} home-page links checked` : 'Not checked yet'} />
+            </div>
           </>
         ) : <NotMeasured>No public security check yet.</NotMeasured>}
       </Section>

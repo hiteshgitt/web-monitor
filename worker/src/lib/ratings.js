@@ -21,6 +21,8 @@ const BY_ISSUE = {
   'header.permissions': V('AV:N/AC:H/PR:N/UI:R/S:U/C:L/I:N/A:N'),
   'tls.weak': V('AV:N/AC:H/PR:N/UI:N/S:U/C:H/I:L/A:N'),
   'blocklist.listed': V('AV:N/AC:L/PR:N/UI:R/S:C/C:L/I:L/A:N'),
+  'tls.mixed': V('AV:A/AC:L/PR:N/UI:R/S:U/C:L/I:L/A:N'),
+  'domain.expiry': V('AV:N/AC:L/PR:N/UI:N/S:U/C:N/I:N/A:H'),
 };
 const band = (s) => (s >= 9 ? 'critical' : s >= 7 ? 'high' : s >= 4 ? 'medium' : s > 0 ? 'low' : 'info');
 const NORMAL = { moderate: 'medium' };
@@ -51,6 +53,12 @@ export function configFindings(publicChecks) {
   }
   const grade = String(publicChecks.sslGrade || '').toUpperCase().replace(/[+-]$/, '');
   if (SSL_SEVERITY[grade]) out.push({ kind: 'configuration', title: `SSL Labs grade ${publicChecks.sslGrade}`, severity: SSL_SEVERITY[grade], cvss: ratedCvss('tls.weak', SSL_SEVERITY[grade]), owasp: 'A04' });
+  if (publicChecks.mixedContent?.length) out.push({ kind: 'configuration', title: `Mixed content: ${publicChecks.mixedContent.length} resource${publicChecks.mixedContent.length === 1 ? '' : 's'} loaded over plain HTTP on the HTTPS home page`, severity: 'medium', cvss: ratedCvss('tls.mixed', 'medium'), owasp: 'A04' });
+  const d = publicChecks.domain?.daysLeft;
+  if (d != null && d <= 30) {
+    const severity = d < 0 ? 'critical' : d <= 7 ? 'high' : 'medium';
+    out.push({ kind: 'configuration', title: d < 0 ? `Domain ${publicChecks.domain.name} has expired` : `Domain ${publicChecks.domain.name} expires in ${d} day${d === 1 ? '' : 's'}`, severity, cvss: ratedCvss('domain.expiry', severity), owasp: null });
+  }
   if (publicChecks.malware === 'flagged') out.push({ kind: 'configuration', title: 'Listed by Google Safe Browsing', severity: 'high', cvss: ratedCvss('blocklist.listed', 'high'), owasp: 'A08' });
   return out;
 }

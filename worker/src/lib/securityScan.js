@@ -2,6 +2,9 @@
 // Safe Browsing is Google's free malware list. SSL Labs is the free certificate grade.
 // Header results come from the site's own response. None of these are invented.
 import { ApiError, nowIso } from './util.js';
+import { notificationStatement } from './alerts.js';
+import { brokenLinks, domainExpiry, internalLinks, mixedContent } from './siteChecks.js';
+import { cachedReference } from './vulnerabilities.js';
 
 const HOUR_MS = 60 * 60 * 1000;
 const WEEK_MS = 7 * 24 * HOUR_MS;
@@ -66,7 +69,14 @@ async function safeBrowsing(env, pageUrl) {
 
 async function headerCheck(pageUrl) {
   const response = await fetch(pageUrl, { redirect: 'follow', signal: AbortSignal.timeout(15000) });
-  await response.body?.cancel();
+  // The home page body (first 256 KB) feeds the mixed-content and broken-link checks.
+  let html = '';
+  if (/html/i.test(response.headers.get('content-type') || '')) {
+    const reader = response.body?.getReader();
+    const decoder = new TextDecoder();
+    while (reader && html.length < 262144) { const { done, value } = await reader.read(); if (done) break; html += decoder.decode(value, { stream: true }); }
+    await reader?.cancel().catch(() => {});
+  } else await response.body?.cancel();
   const frame = response.headers.get('x-frame-options')
     || (response.headers.get('content-security-policy') || '').toLowerCase().includes('frame-ancestors');
   const checks = [
@@ -74,10 +84,13 @@ async function headerCheck(pageUrl) {
     { label: 'Clickjacking protection', present: Boolean(frame) },
   ];
   const present = checks.filter((item) => item.present).length;
+  const finalUrl = new URL(response.url || pageUrl);
   return {
     checked: checks.length,
     present,
     missing: checks.filter((item) => !item.present).map((item) => item.label),
+    mixedContent: finalUrl.protocol === 'https:' ? mixedContent(html) : [],
+    links: internalLinks(html, finalUrl),
   };
 }
 
@@ -161,11 +174,24 @@ export async function refreshSecurity(env, site, { force = false, sslPolls = 1 }
     failed: false,
     running: true,
   });
-  const ssl = await sslTask;
+  const [ssl, domain, links] = await Promise.all([
+    sslTask,
+    cachedReference(env, 'iana:rdap', 'https://data.iana.org/rdap/dns.json', undefined, 7 * 24 * HOUR_MS)
+      .then((bootstrap) => domainExpiry(pageUrl.hostname, bootstrap)).catch((error) => ({ domain: null, expiresAt: null, daysLeft: null, message: error.message })),
+    brokenLinks(headers?.links || []).catch(() => null),
+  ]);
   if (malware.status == null && malware.configured && headers?.error && ssl.status === 'error') {
     throw new ApiError(502, malware.message || headers.error || ssl.message || 'The security check failed.');
   }
-  return saveScan(env, site.id, { malware, headers, ssl, failed: false, running: false });
+  // Domain expiry alerts at 30 and 7 days (and once expired), each once per renewal.
+  const level = domain.daysLeft == null ? null : domain.daysLeft < 0 ? 'expired' : domain.daysLeft <= 7 ? '7' : domain.daysLeft <= 30 ? '30' : null;
+  const alerted = level && saved?.domainAlert === `${domain.expiresAt}:${level}` ? saved.domainAlert : null;
+  if (level && !alerted) {
+    const when = level === 'expired' ? `expired on ${domain.expiresAt.slice(0, 10)}` : `expires in ${domain.daysLeft} day${domain.daysLeft === 1 ? '' : 's'} (${domain.expiresAt.slice(0, 10)})`;
+    await notificationStatement(env.DB, { userId: site.owner_id, websiteId: site.id, type: 'domain_expiry', title: `Domain ${domain.domain} ${when}`,
+      body: 'Renew it with your registrar (or turn on auto-renew). When a domain expires the site, email and SSL all stop working.' }).run();
+  }
+  return saveScan(env, site.id, { malware, headers: headers && { ...headers, links: undefined }, ssl, domain, links, domainAlert: level ? `${domain.expiresAt}:${level}` : null, failed: false, running: false });
 }
 
 // Starts one check unless a fresh result already exists or a check began in the last minute.
