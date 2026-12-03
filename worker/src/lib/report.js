@@ -300,6 +300,8 @@ export async function buildReport(env, userId, site, days, now = new Date()) {
       [sec?.framework || 'Framework', sec?.frameworkVersion], ['Web Monitor integration', sec?.pluginVersion],
     ].filter(([, v]) => v).map(([name, version]) => ({ name, version })),
     plugins: sec ? { total: sec.totalPlugins ?? null, outdated: sec.outdatedPlugins ?? null, security: sec.securityPlugins ?? null } : null,
+    backups: parseJson(site.backup_status),
+    cache: parseJson(site.cache_status),
     firewall: sec?.firewall || null,
     server: perf ? {
       performanceScore: perf.performanceScore ?? null,
@@ -341,6 +343,8 @@ export async function buildReport(env, userId, site, days, now = new Date()) {
     threats: (scan.malware?.threats || []).map((t) => (typeof t === 'string' ? t : t?.threatType || '')).filter(Boolean),
     domain: scan.domain?.expiresAt ? { name: scan.domain.domain, expiresAt: scan.domain.expiresAt, daysLeft: Math.floor((Date.parse(scan.domain.expiresAt) - Date.now()) / 86400e3) } : null,
     mixedContent: scan.headers?.mixedContent || [],
+    cache: scan.headers?.cache || null,
+    maintenance: Boolean(scan.headers?.maintenance),
     brokenLinks: scan.links ? { checked: scan.links.checked, broken: scan.links.broken.map((b) => ({ url: b.url, status: b.status })) } : null,
   } : null;
 

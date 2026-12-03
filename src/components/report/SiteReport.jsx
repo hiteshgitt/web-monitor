@@ -529,6 +529,19 @@ export const FullReport = ({ report, type = 'full' }) => {
                   {sh.plugins.total ?? '—'} plugins or packages, <span className={sh.plugins.outdated ? 'font-bold text-bad' : ''}>{sh.plugins.outdated ?? 0} outdated</span>, {sh.plugins.security ?? 0} security plugin{sh.plugins.security === 1 ? '' : 's'}{sh.firewall && sh.firewall !== 'none' ? `, firewall: ${sh.firewall}` : ''}.
                 </p>
               )}
+              {sh.backups && (
+                <p className={`text-sm mt-2 ${sh.backups.state === 'ok' ? 'text-ink-soft' : 'font-semibold text-bad'}`}>
+                  Backups: {sh.backups.state === 'none' ? 'no backup plugin is active (backups by the host cannot be seen from the site)'
+                    : sh.backups.state === 'unknown' ? `${sh.backups.plugin} (backs up from outside the site; date not visible)`
+                    : `${sh.backups.plugin}, last backup ${fmtDate(sh.backups.lastBackup)}${sh.backups.state === 'stale' ? ' (more than 7 days ago)' : ''}`}.
+                </p>
+              )}
+              {(sh.cache || report.publicChecks?.cache) && (
+                <p className="text-sm text-ink-soft mt-2">
+                  Caching: {[...(sh.cache?.plugins || []), report.publicChecks?.cache?.pagePlugin, ...(report.publicChecks?.cache?.layers || [])].filter((x, i, a) => x && a.indexOf(x) === i).join(', ') || 'no page cache detected'}
+                  {sh.cache?.objectCache ? ', object cache on' : ''}{report.publicChecks?.maintenance ? ' · the site showed a maintenance page at the last check' : ''}.
+                </p>
+              )}
             </div>
             {sh.server && (
               <div className="break-inside-avoid">

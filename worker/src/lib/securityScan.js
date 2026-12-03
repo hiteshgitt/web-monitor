@@ -3,7 +3,7 @@
 // Header results come from the site's own response. None of these are invented.
 import { ApiError, nowIso } from './util.js';
 import { notificationStatement } from './alerts.js';
-import { brokenLinks, domainExpiry, internalLinks, mixedContent } from './siteChecks.js';
+import { brokenLinks, cacheSignals, domainExpiry, internalLinks, mixedContent } from './siteChecks.js';
 import { cachedReference } from './vulnerabilities.js';
 
 const HOUR_MS = 60 * 60 * 1000;
@@ -90,6 +90,8 @@ async function headerCheck(pageUrl) {
     present,
     missing: checks.filter((item) => !item.present).map((item) => item.label),
     mixedContent: finalUrl.protocol === 'https:' ? mixedContent(html) : [],
+    cache: cacheSignals(response.headers, html),
+    maintenance: response.status === 503 || /briefly unavailable for scheduled maintenance|maintenance mode|under maintenance|we'll be back soon/i.test(html.slice(0, 20000)),
     links: internalLinks(html, finalUrl),
   };
 }

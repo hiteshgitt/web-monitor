@@ -2,7 +2,7 @@
 /**
  * Plugin Name: Web Monitor API (Advanced)
  * Description: Advanced REST API endpoints for the Web Monitor Dashboard. Exposes real, dynamic WordPress health, analytics, performance, SEO and security data (no simulated/random values).
- * Version: 1.8.1
+ * Version: 1.9.0
  * Author: Web Monitor Team
  * Requires at least: 5.6
  * Tested up to: 7.0
@@ -724,9 +724,11 @@ function webmonitor_advanced_health_check($request) {
         'site_url' => home_url(),
         'wordpress_version' => get_bloginfo('version'),
         'php_version' => PHP_VERSION,
-        'plugin_version' => '1.8.1',
+        'plugin_version' => '1.9.0',
         'errors' => webmonitor_errors_summary(),
         'security_events' => webmonitor_security_summary(),
+        'backups' => webmonitor_backup_status(),
+        'cache' => webmonitor_cache_status(),
         'components' => $components,
         'security_config' => web_monitor_security_config(),
         'checks' => array(
@@ -1610,3 +1612,64 @@ function webmonitor_security_events_endpoint($request) {
         'now' => time(),
     ));
 }
+
+// ---------- Backups and caching (since 1.9.0) ----------
+// Read-only: which backup plugin is active and when it last completed a backup, and which page cache is in use.
+
+function webmonitor_backup_status() {
+    if (!function_exists('is_plugin_active')) { include_once ABSPATH . 'wp-admin/includes/plugin.php'; }
+    $found = array();
+    // UpdraftPlus: history keyed by backup time.
+    if (is_plugin_active('updraftplus/updraftplus.php')) {
+        $hist = get_option('updraft_backup_history', array());
+        $last = is_array($hist) && $hist ? max(array_map('intval', array_keys($hist))) : 0;
+        $found[] = array('plugin' => 'UpdraftPlus', 'last' => $last);
+    }
+    // WPvivid: list of backups with create_time.
+    if (is_plugin_active('wpvivid-backuprestore/wpvivid-backuprestore.php')) {
+        $list = get_option('wpvivid_backup_list', array());
+        $last = 0;
+        foreach ((array) $list as $b) { if (is_array($b) && isset($b['create_time'])) { $last = max($last, (int) $b['create_time']); } }
+        $found[] = array('plugin' => 'WPvivid', 'last' => $last);
+    }
+    // BackWPup: each job keeps its last run.
+    if (is_plugin_active('backwpup/backwpup.php')) {
+        $last = 0;
+        foreach ((array) get_option('backwpup_jobs', array()) as $job) { if (is_array($job) && !empty($job['lastrun'])) { $last = max($last, (int) $job['lastrun']); } }
+        $found[] = array('plugin' => 'BackWPup', 'last' => $last);
+    }
+    // All-in-One WP Migration: newest .wpress file in its backups folder.
+    if (is_plugin_active('all-in-one-wp-migration/all-in-one-wp-migration.php')) {
+        $last = 0;
+        foreach ((array) glob(WP_CONTENT_DIR . '/ai1wm-backups/*.wpress') as $f) { $last = max($last, (int) @filemtime($f)); }
+        $found[] = array('plugin' => 'All-in-One WP Migration', 'last' => $last);
+    }
+    // Duplicator: newest package archive.
+    if (is_plugin_active('duplicator/duplicator.php')) {
+        $last = 0;
+        foreach ((array) glob(ABSPATH . 'wp-snapshots/*_archive.zip') as $f) { $last = max($last, (int) @filemtime($f)); }
+        $found[] = array('plugin' => 'Duplicator', 'last' => $last);
+    }
+    // Services that back up from outside: present, but the date is not stored on the site.
+    foreach (array('jetpack/jetpack.php' => 'Jetpack VaultPress Backup', 'blogvault-real-time-backup/blogvault.php' => 'BlogVault', 'vaultpress/vaultpress.php' => 'VaultPress') as $file => $name) {
+        if (is_plugin_active($file)) { $found[] = array('plugin' => $name, 'last' => null); }
+    }
+    $best = null;
+    foreach ($found as $f) { if ($best === null || (int) $f['last'] > (int) $best['last']) { $best = $f; } }
+    return array(
+        'plugins' => array_map(function ($f) { return $f['plugin']; }, $found),
+        'plugin' => $best ? $best['plugin'] : null,
+        'last_backup' => ($best && $best['last']) ? gmdate('c', (int) $best['last']) : null,
+    );
+}
+
+function webmonitor_cache_status() {
+    if (!function_exists('is_plugin_active')) { include_once ABSPATH . 'wp-admin/includes/plugin.php'; }
+    $plugins = array('wp-rocket/wp-rocket.php' => 'WP Rocket', 'litespeed-cache/litespeed-cache.php' => 'LiteSpeed Cache', 'w3-total-cache/w3-total-cache.php' => 'W3 Total Cache',
+        'wp-super-cache/wp-cache.php' => 'WP Super Cache', 'wp-fastest-cache/wpFastestCache.php' => 'WP Fastest Cache', 'sg-cachepress/sg-cachepress.php' => 'SiteGround Optimizer',
+        'breeze/breeze.php' => 'Breeze', 'cache-enabler/cache-enabler.php' => 'Cache Enabler', 'autoptimize/autoptimize.php' => 'Autoptimize');
+    $active = array();
+    foreach ($plugins as $file => $name) { if (is_plugin_active($file)) { $active[] = $name; } }
+    return array('plugins' => $active, 'object_cache' => (bool) wp_using_ext_object_cache(), 'wp_cache' => defined('WP_CACHE') && WP_CACHE);
+}
+

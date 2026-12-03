@@ -1,6 +1,7 @@
 // Health checks of monitored sites (ported from the Express monitoringService) and how results are recorded.
 import { errorsSummaryFrom, hasNewErrors, syncErrorGroups } from './errorTracking.js';
 import { securitySummaryFrom, syncSecurityEvents } from './wpSecurity.js';
+import { backupFrom, backupStatements, cacheFrom } from './backups.js';
 import { filescanDue, syncFileScan } from './fileScan.js';
 import { fetchIntegration } from '../routes/advanced.js';
 import { alertStatements } from './alerts.js';
@@ -241,6 +242,8 @@ async function checkWordPress(site, withDetails) {
     securityConfig: securityConfigFrom(health.data),
     errorsSummary: errorsSummaryFrom(health.data),
     securityEvents: securitySummaryFrom(health.data),
+    backups: backupFrom(health.data),
+    cache: cacheFrom(health.data),
   };
   if (withDetails) {
     const parts = await Promise.all(['analytics', 'performance', 'seo', 'security'].map((ep) => (
@@ -304,6 +307,8 @@ async function checkApiIntegration(site, frameworkName, withDetails = false) {
     securityConfig: securityConfigFrom(health.data),
     errorsSummary: errorsSummaryFrom(health.data),
     securityEvents: securitySummaryFrom(health.data),
+    backups: backupFrom(health.data),
+    cache: cacheFrom(health.data),
   };
   if (withDetails) {
     const parts = await Promise.all(['analytics', 'performance', 'seo', 'security'].map((ep) => (
@@ -408,6 +413,8 @@ export function recordCheckStatements(db, site, result, at = new Date()) {
         .bind(JSON.stringify(next), site.id));
     }
   }
+  // Backup and cache status (WordPress 1.9.0+), with an alert when backups are missing or more than a week old.
+  if (result.backups || result.cache) statements.push(...backupStatements(db, site, result.backups, result.cache, new Date(timestamp)));
   // WordPress security events (1.8.0+): fetch the buffer when the newest event id moved.
   if (result.securityEvents && result.securityEvents.lastId > (Number(site.sec_last_id) || 0) && !site.sec_pending) {
     statements.push(db.prepare('UPDATE websites SET sec_pending = 1 WHERE id = ?').bind(site.id));
