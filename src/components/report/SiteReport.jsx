@@ -8,6 +8,7 @@ import AttestationPanel from './AttestationPanel';
 import BrandingPanel from './BrandingPanel';
 import AccessibilityView from '../accessibility/AccessibilityView';
 import LoginActivityView from '../security/LoginActivityView';
+import ControlsChecklist from './ControlsChecklist';
 import { REPORT_UPGRADE } from './reportUpgrade';
 import Logo from '../Logo';
 import { fetchSiteReport } from '../../services/report';
@@ -392,7 +393,7 @@ const FieldCard = ({ field, label }) => (
 // The detailed report (Pro owner, or a client opening a shared link). In the PDF each part starts on its own page.
 // Report types: the full report, or one part of it as its own PDF.
 const REPORT_TYPES = {
-  full: 'Site health report', security: 'Security assessment report', accessibility: 'Accessibility report (WCAG 2.1 AA)', performance: 'Uptime and performance report',
+  full: 'Site health report', security: 'Security assessment report', accessibility: 'Accessibility report (WCAG 2.1 AA)', performance: 'Uptime and performance report', controls: 'Security and compliance checklist',
 };
 export const FullReport = ({ report, type = 'full' }) => {
   const show = (...types) => type === 'full' || types.includes(type);
@@ -585,6 +586,12 @@ export const FullReport = ({ report, type = 'full' }) => {
         </Section>
       )}
 
+      {show('controls') && (
+        <Section page={brk} title="Security, accessibility and maintenance checklist" aside="What is verified, what is evidenced, what needs proof">
+          <ControlsChecklist report={report} />
+        </Section>
+      )}
+
       <Section title="How this report is measured">
         <ul className="text-xs text-ink-soft list-disc pl-5 space-y-1">
           <li>Uptime and response time come from Web Monitor checking the site once a minute from its own servers. A failed check is repeated after 5 seconds before an outage is recorded.</li>
@@ -664,6 +671,7 @@ const SiteReport = () => {
         <option value="security">Security assessment</option>
         <option value="accessibility">Accessibility (WCAG / GIGW)</option>
         <option value="performance">Uptime and performance</option>
+        <option value="controls">Requirements checklist (security, accessibility, backups)</option>
       </select>
       <button type="button" onClick={() => window.print()} disabled={!report || loading} className="btn-primary w-full justify-center mt-4"><Download size={15} /> <span className="whitespace-nowrap">Download PDF</span></button>
       <p className="text-[11px] text-ink-muted mt-2 text-center">Choose &quot;Save as PDF&quot; in the print window.</p>
