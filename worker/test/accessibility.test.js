@@ -60,3 +60,16 @@ test('when the browser check cannot run, the reason is shown', async () => {
   assert.equal(c.status, 'not_checked');
   assert.match(c.note, /Executable doesn't exist/);
 });
+
+test('axe-core violations become issues, without double counting markup rules', async () => {
+  const { summarize: sum, wcagFromTag } = await import('../src/lib/accessibility.js');
+  assert.equal(wcagFromTag('wcag143'), '1.4.3');
+  assert.equal(wcagFromTag('wcag1410'), '1.4.10');
+  assert.equal(wcagFromTag('wcag412'), '4.1.2');
+  const rendered = [{ url: 'https://s/', contrast: { failures: 0, examples: [] }, reflow: { ok: true, overflowPx: 0 }, focus: { checked: 3, missing: 0, examples: [] }, keyboard: { trap: false, reached: 3, focusable: 3 },
+    axe: [{ id: 'aria-required-children', impact: 'critical', help: 'Certain ARIA roles must contain particular children', wcag: ['wcag131'], nodes: 2, examples: ['ul[role=menu]'] },
+      { id: 'image-alt', impact: 'critical', help: 'Images must have alternate text', wcag: ['wcag111'], nodes: 4, examples: [] }] }];
+  const s = sum([{ url: 'https://s/', issues: [] }], rendered);
+  assert.deepEqual(s.issues.map((i) => i.rule), ['axe-aria-required-children']);
+  assert.equal(s.criteria.find((c) => c.wcag === '1.3.1').status, 'fail');
+});

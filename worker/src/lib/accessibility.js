@@ -112,9 +112,29 @@ export function auditHtml(raw) {
   return [...found.values()];
 }
 
+// axe-core rules already covered by the markup checks (or by color-contrast above): not counted twice.
+const AXE_COVERED = new Set(['color-contrast', 'image-alt', 'input-image-alt', 'link-name', 'button-name', 'label', 'html-has-lang', 'html-lang-valid',
+  'document-title', 'frame-title', 'meta-viewport', 'meta-viewport-large', 'duplicate-id', 'duplicate-id-aria', 'duplicate-id-active', 'bypass', 'autocomplete-valid', 'blink', 'marquee', 'no-autoplay-audio']);
+const WCAG_NAMES = {
+  '1.1.1': 'Non-text Content', '1.2.2': 'Captions (Prerecorded)', '1.3.1': 'Info and Relationships', '1.3.2': 'Meaningful Sequence', '1.3.4': 'Orientation',
+  '1.3.5': 'Identify Input Purpose', '1.4.1': 'Use of Color', '1.4.3': 'Contrast (Minimum)', '1.4.4': 'Resize Text', '1.4.11': 'Non-text Contrast', '1.4.12': 'Text Spacing',
+  '2.1.1': 'Keyboard', '2.2.1': 'Timing Adjustable', '2.4.1': 'Bypass Blocks', '2.4.2': 'Page Titled', '2.4.4': 'Link Purpose (In Context)', '2.5.3': 'Label in Name',
+  '3.1.1': 'Language of Page', '3.1.2': 'Language of Parts', '3.3.2': 'Labels or Instructions', '4.1.1': 'Parsing', '4.1.2': 'Name, Role, Value',
+};
+const AA = new Set(['1.3.4', '1.3.5', '1.4.3', '1.4.4', '1.4.5', '1.4.10', '1.4.11', '1.4.12', '1.4.13', '2.4.5', '2.4.6', '2.4.7', '3.1.2', '3.2.3', '3.2.4', '3.3.3', '3.3.4', '4.1.3']);
+const IMPACT = { critical: 'critical', serious: 'serious', moderate: 'moderate', minor: 'moderate' };
+/** "wcag143" → "1.4.3". Pure. */
+export const wcagFromTag = (t) => { const d = String(t).replace(/^wcag/, ''); return d.length === 3 ? d.split('').join('.') : `${d[0]}.${d[1]}.${d.slice(2)}`; };
+
 /** Issues from the rendered checks, per page, in the same shape as auditHtml(). Pure. */
 export function renderedIssues(r) {
   const out = [];
+  for (const v of r.axe || []) {
+    if (AXE_COVERED.has(v.id) || !v.wcag?.length) continue;
+    const wcag = wcagFromTag(v.wcag[0]);
+    RULES[`axe-${v.id}`] ??= { wcag, name: WCAG_NAMES[wcag] || `WCAG ${wcag}`, level: AA.has(wcag) ? 'AA' : 'A', impact: IMPACT[v.impact] || 'moderate', title: v.help, fix: `${v.help} (axe-core rule ${v.id}; see https://dequeuniversity.com/rules/axe/4.11/${v.id}).` };
+    out.push({ rule: `axe-${v.id}`, count: v.nodes, examples: v.examples || [] });
+  }
   if (r.contrast?.failures) out.push({ rule: 'color-contrast', count: r.contrast.failures, examples: r.contrast.examples || [] });
   if (r.reflow && !r.reflow.ok) out.push({ rule: 'reflow', count: 1, examples: [`${r.reflow.overflowPx}px wider than a 320px screen`] });
   if (r.focus?.missing) out.push({ rule: 'focus-visible', count: r.focus.missing, examples: r.focus.examples || [] });
