@@ -12,6 +12,7 @@ import { colors } from '../theme';
 import { Panel } from '../ui';
 import ErrorsSection from './ErrorsSection';
 import ServerSection from './ServerSection';
+import { AccessibilitySection } from './AssuranceCards';
 import { SuspiciousFilesCard, VulnerabilitiesCard } from './SecurityCards';
 
 WebBrowser.maybeCompleteAuthSession();
@@ -92,7 +93,7 @@ export default function AdvancedPanel({
   const insets = useSafeAreaInsets();
   const inventoryMeta = inventoryOf(null, site.platform);
   const sections = useMemo(
-    () => ['Overview', 'Analytics', 'Performance', 'SEO', 'Security', 'Errors', 'Server', 'Reports', 'Alerts', 'Logs', inventoryMeta.tab],
+    () => ['Overview', 'Analytics', 'Performance', 'SEO', 'Security', 'Errors', 'Server', 'Accessibility', 'Reports', 'Alerts', 'Logs', inventoryMeta.tab],
     [inventoryMeta.tab],
   );
   const [section, setSection] = useState(initialSection);
@@ -846,6 +847,7 @@ export default function AdvancedPanel({
 
       {section === 'Errors' ? <ErrorsSection siteId={site._id} session={session} onExpired={onExpired} /> : null}
       {section === 'Server' ? <ServerSection siteId={site._id} session={session} onExpired={onExpired} /> : null}
+      {section === 'Accessibility' ? <AccessibilitySection siteId={site._id} session={session} onExpired={onExpired} /> : null}
 
       {section === 'Reports' ? (
         <>

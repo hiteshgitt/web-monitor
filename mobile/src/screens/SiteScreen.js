@@ -9,6 +9,7 @@ import { platformIcon } from '../platforms';
 import AdvancedPanel from './AdvancedPanel';
 import EditSiteScreen from './EditSiteScreen';
 import RuyaShieldPanel from './RuyaShieldPanel';
+import { AttestationCard, BackupCacheCard, LoginActivityCard } from './AssuranceCards';
 import {
   ALERT_KIND, STATUS_LABEL, UP_STATUSES, availability, clock, displayUrl, formatMs, formatPercent, formatRatio,
   advancedSectionForAlert, formatWhen, healthScore, latencySeries, platformLabel, runtimeRows, scoreTone, statusTone, tabForAlert, timeAgo,
@@ -544,6 +545,9 @@ export default function SiteScreen({ siteId, session, onBack, onExpired, alertFo
               empty="No security recommendations."
             />
             {isPro ? <RuyaShieldPanel siteId={site._id} session={session} onExpired={onExpired} /> : null}
+            {isPro ? <AttestationCard siteId={site._id} session={session} onExpired={onExpired} /> : null}
+            {isPro ? <BackupCacheCard site={site} /> : null}
+            {isPro && site.platform === 'wordpress' ? <LoginActivityCard siteId={site._id} session={session} onExpired={onExpired} /> : null}
             {isPro ? (
               <Pressable
                 onPress={() => openAdvanced('Security', {

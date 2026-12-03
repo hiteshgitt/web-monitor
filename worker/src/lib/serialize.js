@@ -45,6 +45,8 @@ export const serializeWebsite = (row, live = {}) => ({
   performance: parseJson(row.performance),
   seo: parseJson(row.seo),
   security: parseJson(row.security),
+  backupStatus: parseJson(row.backup_status),
+  cacheStatus: parseJson(row.cache_status),
   components: parseJson(row.components) || [],
   integrationVersion: parseJson(row.runtime)?.integration || null,
   componentsAt: row.components_at || null,
