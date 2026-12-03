@@ -356,9 +356,10 @@ async function postSigned(env, path, payload) {
 // check can raise them as findings for an organization that verified this host. `complete` says the list comes
 // from a finished pass; only then may RuyaShield treat a missing file as fixed.
 
-/** Rendered accessibility checks (contrast, reflow, focus, keyboard) run in RuyaShield's headless browser. null if unavailable. */
+/** Rendered accessibility checks (contrast, reflow, focus, keyboard) run in RuyaShield's headless browser: {results} or {error}. */
 export async function renderedA11y(env, urls) {
-  if (!handoffConfigured(env) || !urls.length) return null;
+  if (!handoffConfigured(env)) return { error: 'the browser check service is not connected' };
+  if (!urls.length) return { error: 'no page to render' };
   const body = JSON.stringify({ urls: urls.slice(0, 2) });
   const timestamp = String(Math.floor(Date.now() / 1000));
   const res = await fetch(`${baseUrl(env)}/v1/integrations/webmonitor/a11y`, {
@@ -366,9 +367,12 @@ export async function renderedA11y(env, urls) {
     headers: { 'Content-Type': 'application/json', 'X-WebMonitor-Timestamp': timestamp, 'X-WebMonitor-Signature': await signHandoff(env.RUYASHIELD_HANDOFF_SECRET, timestamp, body) },
     body, signal: AbortSignal.timeout(170000),
   });
-  if (res.status !== 200) { await res.body?.cancel(); return null; }
   const data = await res.json().catch(() => null);
-  return Array.isArray(data?.results) ? data.results : null;
+  if (res.status !== 200) {
+    const e = data?.error || {};
+    return { error: `RuyaShield answered ${res.status}${e.code ? ` (${e.code})` : ''}${e.detail ? `: ${e.detail}` : ''}` };
+  }
+  return Array.isArray(data?.results) ? { results: data.results } : { error: 'unexpected answer from the browser check' };
 }
 
 /** WordPress login report for RuyaShield incidents (owners who connected RuyaShield only). */

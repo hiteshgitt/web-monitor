@@ -123,8 +123,9 @@ export function renderedIssues(r) {
 }
 
 /** Score and WCAG criterion status from per-page issues; `rendered` (or null) are the browser results. Pure. */
-export function summarize(pages, rendered = null) {
+export function summarize(pages, rendered = null, renderedError = null) {
   const ok = (rendered || []).filter((r) => !r.error);
+  const whyNot = renderedError || (rendered || []).find((r) => r.error)?.error || 'the browser check is not available';
   if (ok.length) {
     pages = pages.map((p) => ({ ...p }));
     for (const r of ok) {
@@ -148,7 +149,7 @@ export function summarize(pages, rendered = null) {
   }
   const BROWSER = new Set(['1.4.3', '1.4.10', '2.4.7', '2.1.2']);
   for (const [wcag, c] of criteria) {
-    if (BROWSER.has(wcag) && !ok.length) criteria.set(wcag, { ...c, status: 'not_checked', issues: 0 });
+    if (BROWSER.has(wcag) && !ok.length) criteria.set(wcag, { ...c, status: 'not_checked', issues: 0, note: `Browser check did not run: ${String(whyNot).slice(0, 180)}` });
   }
   if (ok.length) {
     const reached = ok.reduce((n, r) => n + (r.keyboard?.reached || 0), 0);
@@ -159,7 +160,7 @@ export function summarize(pages, rendered = null) {
     }
     criteria.set('2.1.1', { wcag: '2.1.1', name: 'Keyboard', level: 'A', status: 'review', issues: 0, note: `Tab reached ${reached} of ${focusable} focusable elements in the first 40 presses; confirm every function works by keyboard` });
   } else {
-    criteria.set('2.1.1', { wcag: '2.1.1', name: 'Keyboard', level: 'A', status: 'not_checked', issues: 0 });
+    criteria.set('2.1.1', { wcag: '2.1.1', name: 'Keyboard', level: 'A', status: 'not_checked', issues: 0, note: `Browser check did not run: ${String(whyNot).slice(0, 180)}` });
   }
   return {
     score: Math.max(0, Math.min(100, score)),
@@ -183,8 +184,9 @@ export async function scanAccessibility(env, site, at = new Date()) {
   const others = (await Promise.all(internalLinks(home.html, new URL(home.url), 4).map((u) => fetchPage(u).catch(() => null)))).filter(Boolean);
   const pages = [home, ...others].map((p) => ({ url: p.url, issues: auditHtml(p.html) }));
   // Contrast, reflow, focus and keyboard need a real browser: RuyaShield renders the home page and one more.
-  const rendered = await renderedA11y(env, [home.url, others[0]?.url].filter(Boolean)).catch((error) => { console.error('rendered a11y failed', error.message); return null; });
-  const summary = summarize(pages, rendered);
+  const rendered = await renderedA11y(env, [home.url, others[0]?.url].filter(Boolean)).catch((error) => ({ error: error.name === 'TimeoutError' ? 'the browser check timed out' : error.message }));
+  if (rendered.error) console.error('rendered a11y unavailable', site.id, rendered.error);
+  const summary = summarize(pages, rendered.results || null, rendered.error || null);
   const gigw = site.gigw ? gigwChecks([home, ...others]) : null;
   const prev = await env.DB.prepare('SELECT score, issues FROM accessibility_scans WHERE website_id = ? ORDER BY checked_at DESC LIMIT 1').bind(site.id).first();
   const statements = [env.DB.prepare('INSERT INTO accessibility_scans (website_id, checked_at, score, pages, issues, criteria, gigw) VALUES (?, ?, ?, ?, ?, ?, ?)')

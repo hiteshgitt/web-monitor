@@ -52,3 +52,11 @@ test('browser results fill contrast, reflow, focus and keyboard', async () => {
   const none = sum([page], [{ url: 'https://s/', error: 'HTTP 503' }]);
   assert.equal(Object.fromEntries(none.criteria.map((x) => [x.wcag, x.status]))['1.4.3'], 'not_checked');
 });
+
+test('when the browser check cannot run, the reason is shown', async () => {
+  const { summarize: sum } = await import('../src/lib/accessibility.js');
+  const s = sum([{ url: 'https://s/', issues: [] }], null, "RuyaShield answered 502 (scan_failed): Executable doesn't exist");
+  const c = s.criteria.find((x) => x.wcag === '1.4.3');
+  assert.equal(c.status, 'not_checked');
+  assert.match(c.note, /Executable doesn't exist/);
+});
