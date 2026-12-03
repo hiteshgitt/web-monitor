@@ -24,11 +24,14 @@ const serializeShare = (row) => ({
   lastViewedAt: row.last_viewed_at,
 });
 
+// One-day links the mobile app opens; not shown in the customer's list of client links.
+export const MOBILE_SHARE_LABEL = 'Opened from the mobile app';
+
 export async function listShares(env, userId, siteId) {
   const { results } = await env.DB.prepare(`SELECT * FROM report_shares
     WHERE website_id = ? AND user_id = ? AND revoked_at IS NULL AND expires_at > ? ORDER BY created_at DESC`)
     .bind(siteId, userId, nowIso()).all();
-  return results.map(serializeShare);
+  return results.filter((r) => r.label !== MOBILE_SHARE_LABEL).map(serializeShare);
 }
 
 export async function createShare(env, userId, siteId, input = {}) {

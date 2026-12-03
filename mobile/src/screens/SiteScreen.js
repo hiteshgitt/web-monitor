@@ -192,7 +192,7 @@ export default function SiteScreen({ siteId, session, onBack, onExpired, alertFo
   }
 
   return (
-    <SafeAreaView style={styles.safe} edges={['top']}>
+    <SafeAreaView style={styles.safe} edges={['top', 'bottom']}>
       <View style={styles.header}>
         <View style={styles.headerTop}>
           <Pressable onPress={onBack} hitSlop={8} style={styles.backBtn}>

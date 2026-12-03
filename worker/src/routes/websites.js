@@ -4,7 +4,7 @@ import { attestationState, issueAttestation, revokeAttestation } from '../lib/at
 import { Hono } from 'hono';
 import { isPro, loadOwnedWebsite, requirePro } from '../lib/auth.js';
 import { buildReport, REPORT_PERIODS } from '../lib/report.js';
-import { createShare, listShares, revokeShare } from '../lib/reportShares.js';
+import { createShare, listShares, MOBILE_SHARE_LABEL, revokeShare } from '../lib/reportShares.js';
 import { getReportEmail, saveReportEmail, sendReportEmail } from '../lib/reportEmail.js';
 import { attachProperty, connectUrl, pendingProperties } from '../lib/googleAnalytics.js';
 import { attachSite, connectUrl as searchConsoleConnectUrl, pendingSites } from '../lib/searchConsole.js';
@@ -148,8 +148,15 @@ websites.get('/:id/report', async (c) => {
 // Private client links to the report (Pro).
 websites.get('/:id/report/shares', requirePro, async (c) => c.json(await listShares(c.env, c.get('user').id, c.get('website').id)));
 websites.post('/:id/report/shares', requirePro, async (c) => {
-  const body = await c.req.json().catch(() => ({}));
-  return c.json(await createShare(c.env, c.get('user').id, c.get('website').id, body), 201);
+  const { days, expiresInDays, label } = await c.req.json().catch(() => ({}));
+  return c.json(await createShare(c.env, c.get('user').id, c.get('website').id, { days, expiresInDays, label }), 201);
+});
+// The mobile app opens the report in the phone's browser through a private link that lasts one day.
+const OPEN_TYPES = ['full', 'security', 'accessibility', 'performance', 'controls'];
+websites.post('/:id/report/open', requirePro, async (c) => {
+  const { type } = await c.req.json().catch(() => ({}));
+  const share = await createShare(c.env, c.get('user').id, c.get('website').id, { days: 30, expiresInDays: 1, label: MOBILE_SHARE_LABEL, system: true });
+  return c.json({ url: OPEN_TYPES.includes(type) && type !== 'full' ? `${share.url}?type=${type}` : share.url });
 });
 websites.delete('/:id/report/shares/:shareId', requirePro, async (c) => {
   await revokeShare(c.env, c.get('user').id, c.get('website').id, c.req.param('shareId'));

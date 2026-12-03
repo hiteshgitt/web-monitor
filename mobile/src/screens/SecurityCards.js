@@ -43,8 +43,7 @@ export function VulnerabilitiesCard({ data, platform, onOpenRadar }) {
   const total = runtime.length + packages.length + open.length;
 
   return (
-    <Panel title="Known vulnerabilities">
-      {total > 0 ? <Text style={styles.count}>{total} found</Text> : null}
+    <Panel title="Known vulnerabilities" action={total > 0 ? <Text style={styles.count}>{total} found</Text> : null}>
       {total === 0 ? (
         <Text style={styles.body}>
           {failed
@@ -180,7 +179,7 @@ export function SuspiciousFilesCard({ siteId, platform, session, onExpired }) {
 
 export const styles = StyleSheet.create({
   spinner: { marginVertical: 14 },
-  count: { position: 'absolute', top: 16, right: 16, color: colors.bad, fontSize: 12, fontWeight: '800' },
+  count: { color: colors.bad, fontSize: 12, fontWeight: '800' },
   chip: { overflow: 'hidden', paddingHorizontal: 7, paddingVertical: 2, borderRadius: 99, fontSize: 9, fontWeight: '800', letterSpacing: 0.8 },
   ignored: { overflow: 'hidden', paddingHorizontal: 7, paddingVertical: 2, borderRadius: 99, fontSize: 9, fontWeight: '800', letterSpacing: 0.8, color: colors.inkMuted, backgroundColor: colors.brandSoft },
   item: { marginTop: 10, padding: 12, borderRadius: 14, borderWidth: 1, borderColor: colors.line },

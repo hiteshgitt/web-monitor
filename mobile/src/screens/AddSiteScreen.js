@@ -56,7 +56,7 @@ export default function AddSiteScreen({ session, onBack, onAdded, onExpired }) {
   };
 
   return (
-    <SafeAreaView style={styles.safe} edges={['top']}>
+    <SafeAreaView style={styles.safe} edges={['top', 'bottom']}>
       <View style={styles.header}>
         <Pressable onPress={onBack} hitSlop={8}>
           <Text style={styles.back}>‹ Back</Text>

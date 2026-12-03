@@ -194,7 +194,7 @@ export default function SitesScreen({ session, onOpen, onAlerts, onRadar, onAdd,
   );
 
   return (
-    <SafeAreaView style={styles.safe} edges={['top']}>
+    <SafeAreaView style={styles.safe} edges={['top', 'bottom']}>
       <View style={styles.header}>
         <View style={styles.headerText}>
           <Image source={require('../../assets/logo-mark.png')} style={styles.logo} resizeMode="contain" />

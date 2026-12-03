@@ -35,10 +35,15 @@ export function AccessibilitySection({ siteId, session, onExpired }) {
   const failing = (data?.criteria || []).filter((c) => c.status === 'fail');
   const gigw = data?.gigw?.checks || [];
   return (
-    <Panel title="Accessibility (WCAG 2.1 AA)">
-      <Pressable onPress={scan} disabled={scanning || loading} hitSlop={8} style={{ position: 'absolute', top: 14, right: 16 }}>
-        <Text style={styles.link}>{scanning ? 'Scanning… (about a minute)' : 'Scan now'}</Text>
-      </Pressable>
+    <Panel
+      title="Accessibility (WCAG 2.1 AA)"
+      action={(
+        <Pressable onPress={scan} disabled={scanning || loading} hitSlop={8}>
+          <Text style={styles.link}>{scanning ? 'Scanning…' : 'Scan now'}</Text>
+        </Pressable>
+      )}
+    >
+      {scanning ? <Text style={styles.warn}>Scanning up to 5 pages and rendering two in a real browser. This takes about a minute; keep this screen open.</Text> : null}
       {loading && !data ? <ActivityIndicator color={colors.brand} style={styles.spinner} /> : null}
       {error ? <Text style={styles.error}>{error}</Text> : null}
       {data && data.score == null ? <Text style={styles.body}>Not scanned yet. Scans run weekly, or tap Scan now.</Text> : null}

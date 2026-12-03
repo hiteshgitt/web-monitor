@@ -77,7 +77,7 @@ export default function EditSiteScreen({ site, session, onBack, onSaved, onDelet
   };
 
   return (
-    <SafeAreaView style={styles.safe} edges={['top']}>
+    <SafeAreaView style={styles.safe} edges={['top', 'bottom']}>
       <View style={styles.header}>
         <Pressable onPress={onBack} hitSlop={8}>
           <Text style={styles.back}>‹ Back</Text>

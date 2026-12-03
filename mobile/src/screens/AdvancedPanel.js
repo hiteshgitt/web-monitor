@@ -1,6 +1,6 @@
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
-  ActivityIndicator, Image, Modal, Pressable, ScrollView, Share, StyleSheet, Text, TextInput, View,
+  ActivityIndicator, Image, Keyboard, Linking, Modal, Pressable, ScrollView, Share, StyleSheet, Text, TextInput, View,
 } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import * as FileSystem from 'expo-file-system/legacy';
@@ -98,6 +98,24 @@ export default function AdvancedPanel({
   );
   const [section, setSection] = useState(initialSection);
   const [showZealot, setShowZealot] = useState(false);
+  // Android draws the app edge to edge, so a Modal is not resized for the keyboard: lift the chat by its height.
+  const [keyboard, setKeyboard] = useState(0);
+  const chatRef = useRef(null);
+  useEffect(() => {
+    const show = Keyboard.addListener('keyboardDidShow', (e) => setKeyboard(e.endCoordinates?.height || 0));
+    const hide = Keyboard.addListener('keyboardDidHide', () => setKeyboard(0));
+    return () => { show.remove(); hide.remove(); };
+  }, []);
+  const [fullType, setFullType] = useState('full');
+  const [fullBusy, setFullBusy] = useState(false);
+  const [fullError, setFullError] = useState('');
+  const openFullReport = async () => {
+    setFullBusy(true); setFullError('');
+    try {
+      const { url } = await api(`/websites/${site._id}/report/open`, { method: 'POST', token: session.token, body: { type: fullType }, timeoutMs: 30000 });
+      await Linking.openURL(url);
+    } catch (err) { if (err.status === 401) onExpired(); else setFullError(err.message); } finally { setFullBusy(false); }
+  };
   const [data, setData] = useState(null);
   const [error, setError] = useState('');
   const [loading, setLoading] = useState(true);
@@ -851,6 +869,20 @@ export default function AdvancedPanel({
 
       {section === 'Reports' ? (
         <>
+          <Panel title="Full report">
+            <Text style={styles.note}>The same report as on the website: open it in your browser, then use Download PDF to save or send it.</Text>
+            <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.pills}>
+              {FULL_REPORT_TYPES.map(([id, label]) => (
+                <Pressable key={id} onPress={() => setFullType(id)} style={[styles.pill, fullType === id && styles.pillOn]}>
+                  <Text style={[styles.pillText, fullType === id && styles.pillTextOn]}>{label}</Text>
+                </Pressable>
+              ))}
+            </ScrollView>
+            {fullError ? <Text style={styles.error}>{fullError}</Text> : null}
+            <Pressable onPress={openFullReport} disabled={fullBusy} style={[styles.primaryBtn, { marginTop: 12 }]}>
+              <Text style={styles.primaryBtnText}>{fullBusy ? 'Opening…' : 'Open report'}</Text>
+            </Pressable>
+          </Panel>
           <Panel title="Data export center">
             <Text style={styles.note}>Export live monitoring data for this site. Choose a range, pick categories, then download CSV (checks) or JSON (selected tabs).</Text>
             <Text style={styles.area}>Date range</Text>
@@ -970,15 +1002,15 @@ export default function AdvancedPanel({
 
       <Pressable
         onPress={() => setShowZealot(true)}
-        style={[styles.fab, { bottom: Math.max(18, insets.bottom + 12) }]}
+        style={[styles.fab, { bottom: 16 }]}
         accessibilityLabel="Open Zealot assistant"
       >
         <Image source={ZEALOT_ICON} style={styles.fabImage} />
       </Pressable>
 
-      <Modal visible={showZealot} animationType="slide" transparent onRequestClose={() => setShowZealot(false)}>
-        <View style={styles.modalBackdrop}>
-          <View style={[styles.modalCard, { paddingBottom: Math.max(12, insets.bottom) }]}>
+      <Modal visible={showZealot} animationType="slide" transparent statusBarTranslucent navigationBarTranslucent onRequestClose={() => setShowZealot(false)}>
+        <View style={[styles.modalBackdrop, { paddingBottom: keyboard }]}>
+          <View style={[styles.modalCard, { paddingBottom: keyboard ? 10 : Math.max(12, insets.bottom), maxHeight: keyboard ? '96%' : '88%' }]}>
             <View style={styles.modalHeader}>
               <Image source={ZEALOT_ICON} style={styles.modalAvatar} />
               <View style={styles.modalTitleWrap}>
@@ -990,7 +1022,13 @@ export default function AdvancedPanel({
                 <Text style={styles.modalCloseText}>Close</Text>
               </Pressable>
             </View>
-            <ScrollView style={styles.modalBody} contentContainerStyle={styles.chat}>
+            <ScrollView
+              ref={chatRef}
+              style={[styles.modalBody, keyboard ? { maxHeight: 220 } : null]}
+              contentContainerStyle={styles.chat}
+              keyboardShouldPersistTaps="handled"
+              onContentSizeChange={() => chatRef.current?.scrollToEnd({ animated: true })}
+            >
               {messages.map((message, index) => (
                 <View key={`${message.role}-${index}`} style={[styles.bubble, message.role === 'user' ? styles.bubbleUser : styles.bubbleAi]}>
                   <Text style={[styles.bubbleText, message.role === 'user' && styles.bubbleTextUser]}>{message.text}</Text>
@@ -1030,7 +1068,7 @@ export default function AdvancedPanel({
                 <Text style={styles.sendText}>Send</Text>
               </Pressable>
             </View>
-            <Text style={styles.ago}>Zealot is AI and can make mistakes. Updated {timeAgo(server.lastChecked || site.lastChecked)}</Text>
+            {keyboard ? null : <Text style={styles.ago}>Zealot is AI and can make mistakes. Updated {timeAgo(server.lastChecked || site.lastChecked)}</Text>}
           </View>
         </View>
       </Modal>
@@ -1038,11 +1076,13 @@ export default function AdvancedPanel({
   );
 }
 
+const FULL_REPORT_TYPES = [['full', 'Full report'], ['security', 'Security'], ['accessibility', 'Accessibility'], ['performance', 'Performance'], ['controls', 'Requirements checklist']];
+
 function Stat({ label, value, warn, plain }) {
   return (
     <View style={[styles.stat, plain && styles.statPlain]}>
       <Text style={styles.statLabel}>{label}</Text>
-      <Text style={[styles.statValue, warn && styles.warn]}>{value}</Text>
+      <Text style={[styles.statValue, warn && styles.warn]} numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.5}>{value}</Text>
     </View>
   );
 }

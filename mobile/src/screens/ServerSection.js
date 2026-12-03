@@ -100,10 +100,14 @@ export default function ServerSection({ siteId, session, onExpired }) {
 
   return (
     <>
-      <Panel title={s?.hostname || data.hostname || 'Server'}>
-        <Text style={[styles.kicker, { position: 'absolute', top: 16, right: 16, color: data.online ? colors.good : colors.bad }]}>
-          {data.online ? `Reporting · ${timeAgo(data.lastSeen)}` : data.lastSeen ? `Silent since ${timeAgo(data.lastSeen)}` : 'Waiting'}
-        </Text>
+      <Panel
+        title={s?.hostname || data.hostname || 'Server'}
+        action={(
+          <Text style={[styles.kicker, { color: data.online ? colors.good : colors.bad, textAlign: 'right' }]}>
+            {data.online ? `Reporting · ${timeAgo(data.lastSeen)}` : data.lastSeen ? `Silent since ${timeAgo(data.lastSeen)}` : 'Waiting'}
+          </Text>
+        )}
+      >
         {error ? <Text style={styles.error}>{error}</Text> : null}
         {!s ? <Text style={styles.body}>Token {data.tokenPrefix}… created {timeAgo(data.createdAt)}. Run the install command on the server; data appears within two minutes.</Text> : (
           <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8, marginTop: 6 }}>

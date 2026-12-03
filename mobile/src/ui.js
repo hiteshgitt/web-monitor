@@ -89,7 +89,7 @@ export function MetricCard({ title, value, tone = 'muted', progress, detail, foo
   return (
     <View style={styles.metric}>
       <Text style={styles.kicker}>{title}</Text>
-      <Text style={[styles.metricValue, { color: palette.text }]}>{value}</Text>
+      <Text style={[styles.metricValue, { color: palette.text }]} numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.5}>{value}</Text>
       <ProgressBar value={progress} tone={tone} />
       {detail ? <Text style={styles.detail}>{detail}</Text> : null}
       {footer ? <Text style={styles.footer}>{footer}</Text> : null}
@@ -144,10 +144,15 @@ export function KeyValue({ rows, compact = false, hideEmpty = true, emptyNote = 
   );
 }
 
-export function Panel({ title, children, style }) {
+export function Panel({ title, action, children, style }) {
   return (
     <View style={[styles.panel, style]}>
-      {title ? <Text style={styles.panelTitle}>{title}</Text> : null}
+      {title || action ? (
+        <View style={styles.panelHead}>
+          {title ? <Text style={[styles.panelTitle, styles.panelTitleFlex]}>{title}</Text> : null}
+          {action ? <View style={styles.panelAction}>{action}</View> : null}
+        </View>
+      ) : null}
       {children}
     </View>
   );
@@ -196,5 +201,8 @@ const styles = StyleSheet.create({
     borderWidth: 1,
     borderColor: colors.line,
   },
+  panelHead: { flexDirection: 'row', alignItems: 'flex-start', gap: 10 },
+  panelTitleFlex: { flex: 1 },
+  panelAction: { flexShrink: 0, maxWidth: '50%', alignItems: 'flex-end', marginBottom: 8 },
   panelTitle: { fontSize: 13, fontWeight: '800', letterSpacing: 0.6, textTransform: 'uppercase', color: colors.inkSoft, marginBottom: 8 },
 });

@@ -31,10 +31,14 @@ export default function ErrorsSection({ siteId, session, onExpired }) {
   const groups = data?.groups || [];
 
   return (
-    <Panel title="Errors">
-      <Pressable onPress={load} disabled={loading} hitSlop={8} style={{ position: 'absolute', top: 14, right: 16 }}>
-        <Text style={styles.link}>{loading ? 'Refreshing…' : 'Refresh'}</Text>
-      </Pressable>
+    <Panel
+      title="Errors"
+      action={(
+        <Pressable onPress={load} disabled={loading} hitSlop={8}>
+          <Text style={styles.link}>{loading ? 'Refreshing…' : 'Refresh'}</Text>
+        </Pressable>
+      )}
+    >
       {loading && !data ? <ActivityIndicator color={colors.brand} style={styles.spinner} /> : null}
       {error ? <Text style={styles.error}>{error}</Text> : null}
       {data?.note ? <Text style={styles.warn}>{data.note}</Text> : null}
