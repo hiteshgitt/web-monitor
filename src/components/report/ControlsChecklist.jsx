@@ -89,19 +89,19 @@ const ControlsChecklist = ({ report }) => {
       <div className="flex flex-wrap gap-2 text-[11px] font-bold">
         {Object.entries(KIND).map(([k, [label, cls]]) => <span key={k} className={`px-2.5 py-1 rounded-full ${cls}`}>{label}: {count(k)}</span>)}
       </div>
-      <table className="w-full text-sm">
+      <table className="stack-table w-full text-sm">
         <thead><tr className="text-left text-[10px] font-extrabold uppercase tracking-widest text-ink-muted">
           <th className="py-2 pr-3">Requirement</th><th className="py-2 pr-3">How it is covered</th><th className="py-2 pr-3">Result</th><th className="py-2">Evidence</th>
         </tr></thead>
         <tbody className="divide-y divide-brand-100">
           {rows.map((r, i) => (r.group ? (
-            <tr key={`g${i}`}><td colSpan={4} className="pt-4 pb-1 text-[11px] font-extrabold uppercase tracking-widest text-brand-700">{r.group}</td></tr>
+            <tr key={`g${i}`}><td colSpan={4} className="stack-full pt-4 pb-1 text-[11px] font-extrabold uppercase tracking-widest text-brand-700">{r.group}</td></tr>
           ) : (
             <tr key={r.req} className="align-top break-inside-avoid">
-              <td className="py-2 pr-3 text-ink font-semibold">{r.req}<span className="block text-[11px] font-normal text-ink-muted">{r.ref}</span></td>
+              <td className="stack-full py-2 pr-3 text-ink font-semibold">{r.req}<span className="block text-[11px] font-normal text-ink-muted">{r.ref}</span></td>
               <td className="py-2 pr-3"><span className={`px-2 py-0.5 rounded-md text-[10px] font-extrabold uppercase tracking-wider ${KIND[r.kind][1]}`}>{KIND[r.kind][0]}</span></td>
               <td className={`py-2 pr-3 font-bold whitespace-nowrap ${RESULT[r.result][1]}`}>{RESULT[r.result][0]}</td>
-              <td className="py-2 text-[13px] text-ink-soft">{r.evidence}</td>
+              <td className="stack-full py-2 text-[13px] text-ink-soft">{r.evidence}</td>
             </tr>
           )))}
         </tbody>

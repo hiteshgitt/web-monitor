@@ -577,3 +577,14 @@
   @page { size: A4; margin: 12mm; }
   html, body { background: #fff !important; }
 }
+
+/* Report tables on phones: each row becomes a small card (label shown before each value) instead of running off
+   the screen. Desktop and PDF keep the table. Long cells (.stack-full) take the whole line. */
+@media screen and (max-width: 639px) {
+  .stack-table, .stack-table tbody { display: block; }
+  .stack-table thead { display: none; }
+  .stack-table tr { display: flex; flex-wrap: wrap; align-items: center; gap: 0.25rem 0.75rem; padding: 0.625rem 0; }
+  .stack-table td { display: block; padding: 0 !important; white-space: normal; min-width: 0; }
+  .stack-table td.stack-full { flex-basis: 100%; }
+  .stack-table td[data-label]::before { content: attr(data-label) ": "; font-weight: 700; color: var(--color-ink-muted, #8a90b2); font-size: 11px; }
+}

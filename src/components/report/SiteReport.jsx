@@ -56,7 +56,7 @@ const Section = ({ title, aside, children, page = false, id }) => (
 const statText = (v) => (typeof v === 'string' && /^[a-z]+(_[a-z]+)+$/.test(v) ? v.replace(/_/g, ' ').replace(/^./, (c) => c.toUpperCase()) : typeof v === 'string' && /^[a-z]+$/.test(v) ? v.replace(/^./, (c) => c.toUpperCase()) : v);
 const Stat = ({ label, value, sub }) => (
   <div className="min-w-0 h-full rounded-2xl bg-canvas px-4 py-3.5 print:bg-white print:border print:border-brand-100">
-    <div className="text-[11px] font-extrabold uppercase tracking-widest text-ink-muted">{label}</div>
+    <div className="text-[10px] sm:text-[11px] font-extrabold uppercase tracking-wide sm:tracking-widest text-ink-muted break-words">{label}</div>
     <div className={`${typeof value === 'string' && /[a-z]{3}/i.test(value) && !/^[A-F][+-]?$/.test(value) ? 'text-xl leading-snug' : 'text-2xl'} font-extrabold text-ink tabular-nums mt-1 break-words`}>{statText(value)}</div>
     {sub && <div className="text-xs text-ink-muted mt-0.5">{sub}</div>}
   </div>
@@ -140,7 +140,7 @@ const PatchingSection = ({ patching }) => {
   if (!patching || (!patching.advisories.length && !patching.runtime.length && !patching.packages.length)) return null;
   return (
     <Section title="Security releases and patching" aside={patching.medianHoursToPatch != null ? (patching.medianHoursToPatch < 1 ? 'Median time to patch: under an hour' : `Median time to patch: ${patching.medianHoursToPatch} h`) : null}>
-      <div className="grid grid-cols-3 gap-3">
+      <div className="grid grid-cols-2 sm:grid-cols-3 print:grid-cols-3 gap-3">
         <Stat label="Patched in period" value={patching.patchedCount} />
         <Stat label="Still open" value={patching.openCount + patching.runtime.length} />
         <Stat label={patching.packages.some((p) => p.ecosystem === 'wordpress') ? 'Vulnerable plugins' : 'Vulnerable packages'} value={patching.packageTotal ?? patching.packages.length} sub={patching.packagesCheckedAt ? `checked ${fmtDate(patching.packagesCheckedAt)}` : null} />
@@ -205,7 +205,7 @@ const AssessmentSection = ({ assessment, page = true }) => {
       {assessment.findings?.length > 0 && (
         <>
           <h3 className="mt-6 text-[11px] font-extrabold uppercase tracking-widest text-ink-muted">Findings by CVSS</h3>
-          <table className="mt-2 w-full text-sm">
+          <table className="stack-table mt-2 w-full text-sm">
             <thead><tr className="text-left text-[10px] font-extrabold uppercase tracking-widest text-ink-muted">
               <th className="py-2 pr-3">CVSS</th><th className="py-2 pr-3">Severity</th><th className="py-2 pr-3">Finding</th><th className="py-2 pr-3">OWASP</th><th className="py-2">Type</th>
             </tr></thead>
@@ -216,8 +216,8 @@ const AssessmentSection = ({ assessment, page = true }) => {
                     {f.cvss?.score != null ? f.cvss.score.toFixed(1) : '—'}{f.cvss?.source === 'rated' && <span className="text-ink-muted font-bold">*</span>}
                   </td>
                   <td className="py-2 pr-3 capitalize whitespace-nowrap">{f.severity}</td>
-                  <td className="py-2 pr-3 text-ink">{f.title}{f.fix && <span className="block text-[12px] text-ink-muted">{f.fix}</span>}</td>
-                  <td className="py-2 pr-3 text-[12px] font-bold text-ink-soft whitespace-nowrap">{f.owasp || '—'}</td>
+                  <td className="stack-full order-first py-2 pr-3 text-ink">{f.title}{f.fix && <span className="block text-[12px] text-ink-muted">{f.fix}</span>}</td>
+                  <td data-label="OWASP" className="py-2 pr-3 text-[12px] font-bold text-ink-soft whitespace-nowrap">{f.owasp || '—'}</td>
                   <td className="py-2 text-[12px] text-ink-muted whitespace-nowrap">{FINDING_KIND[f.kind] || f.kind}</td>
                 </tr>
               ))}
@@ -319,11 +319,11 @@ const fmtP75 = (key, v) => (key === 'cls' ? v.toFixed(2) : v >= 1000 ? `${(v / 1
 
 const Table = ({ head, rows, caption }) => (
   <div className="overflow-x-auto">
-    <table className="w-full text-sm">
+    <table className="stack-table w-full text-sm">
       {caption && <caption className="text-left text-xs font-bold text-ink-soft mb-2">{caption}</caption>}
       <thead><tr className="text-left text-[11px] uppercase tracking-widest text-ink-muted">{head.map((h) => <th key={h} className="py-2 pr-4 font-bold">{h}</th>)}</tr></thead>
       <tbody className="divide-y divide-brand-100">
-        {rows.map((r, i) => <tr key={i} className="break-inside-avoid">{r.map((c, j) => <td key={j} className="py-2 pr-4 align-top">{c}</td>)}</tr>)}
+        {rows.map((r, i) => <tr key={i} className="break-inside-avoid">{r.map((c, j) => <td key={j} data-label={j ? head[j] : undefined} className={`py-2 pr-4 align-top ${j ? '' : 'stack-full font-semibold'}`}>{c}</td>)}</tr>)}
       </tbody>
     </table>
   </div>
