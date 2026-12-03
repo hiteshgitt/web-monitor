@@ -5,15 +5,16 @@
  */
 export const EARLY_ACCESS_APK = {
   enabled: true,
-  url: 'https://expo.dev/artifacts/eas/qtrwi2in8oyYQKHixCm6dZxUs_j7Jdi1TOQ_mMHWiic.apk',
-  version: '1.5.0',
+  url: 'https://expo.dev/artifacts/eas/wdFMXi6OsD7h1UUNXST3SBTVyZ4BWNN6AHBYHFX50gQ.apk',
+  version: '1.5.1',
   sizeMb: 75,
-  nextVersion: '1.5.0',
+  nextVersion: '1.5.1',
   whatsNew: [
     'Accessibility (WCAG 2.1 AA): score, issues with fixes, GIGW checks and Scan now (Pro)',
     'Security attestation: status, issue it and open the certificate (Pro)',
     'Backups and caching, and WordPress logins and admin activity (Pro)',
     'Release Radar, errors with stack traces and the server agent (Pro)',
     'Known vulnerabilities with CVSS, including WordPress plugins and themes (Pro)',
+    'Open the full report or one report type and save it as a PDF; layout and keyboard fixes',
   ],
 };
