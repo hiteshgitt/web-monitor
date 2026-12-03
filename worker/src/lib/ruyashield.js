@@ -356,23 +356,32 @@ async function postSigned(env, path, payload) {
 // check can raise them as findings for an organization that verified this host. `complete` says the list comes
 // from a finished pass; only then may RuyaShield treat a missing file as fixed.
 
-/** Rendered accessibility checks (contrast, reflow, focus, keyboard) run in RuyaShield's headless browser: {results} or {error}. */
-export async function renderedA11y(env, urls) {
+/**
+ * Rendered accessibility checks (contrast, reflow, focus, keyboard) in RuyaShield's background browser: submits a
+ * job, then polls every 4 seconds for up to 150 seconds. Returns {results} or {error}.
+ */
+export async function renderedA11y(env, urls, { pollMs = 4000, maxMs = 150000 } = {}) {
   if (!handoffConfigured(env)) return { error: 'the browser check service is not connected' };
   if (!urls.length) return { error: 'no page to render' };
+  const signed = async (body) => {
+    const timestamp = String(Math.floor(Date.now() / 1000));
+    return { 'X-WebMonitor-Timestamp': timestamp, 'X-WebMonitor-Signature': await signHandoff(env.RUYASHIELD_HANDOFF_SECRET, timestamp, body) };
+  };
+  const describe = (status, data) => { const e = data?.error || {}; return `RuyaShield answered ${status}${e.code ? ` (${e.code})` : ''}${e.detail ? `: ${e.detail}` : ''}`; };
   const body = JSON.stringify({ urls: urls.slice(0, 2) });
-  const timestamp = String(Math.floor(Date.now() / 1000));
-  const res = await fetch(`${baseUrl(env)}/v1/integrations/webmonitor/a11y`, {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json', 'X-WebMonitor-Timestamp': timestamp, 'X-WebMonitor-Signature': await signHandoff(env.RUYASHIELD_HANDOFF_SECRET, timestamp, body) },
-    body, signal: AbortSignal.timeout(170000),
-  });
-  const data = await res.json().catch(() => null);
-  if (res.status !== 200) {
-    const e = data?.error || {};
-    return { error: `RuyaShield answered ${res.status}${e.code ? ` (${e.code})` : ''}${e.detail ? `: ${e.detail}` : ''}` };
+  const res = await fetch(`${baseUrl(env)}/v1/integrations/webmonitor/a11y`, { method: 'POST', headers: { 'Content-Type': 'application/json', ...(await signed(body)) }, body, signal: AbortSignal.timeout(15000) });
+  const sub = await res.json().catch(() => null);
+  if (res.status !== 202 || !sub?.job) return { error: describe(res.status, sub) };
+  const started = Date.now();
+  while (Date.now() - started < maxMs) {
+    await new Promise((r) => { setTimeout(r, pollMs); });
+    const poll = await fetch(`${baseUrl(env)}/v1/integrations/webmonitor/a11y?job=${encodeURIComponent(sub.job)}`, { headers: await signed(`job:${sub.job}`), signal: AbortSignal.timeout(15000) });
+    const data = await poll.json().catch(() => null);
+    if (poll.status !== 200) return { error: describe(poll.status, data) };
+    if (data.status === 'done') return Array.isArray(data.results) ? { results: data.results } : { error: 'unexpected answer from the browser check' };
+    if (data.status === 'failed') return { error: `the browser check failed: ${String(data.error || 'unknown error').slice(0, 160)}` };
   }
-  return Array.isArray(data?.results) ? { results: data.results } : { error: 'unexpected answer from the browser check' };
+  return { error: 'the browser check is still queued or running; it will be included in the next scan' };
 }
 
 /** WordPress login report for RuyaShield incidents (owners who connected RuyaShield only). */
