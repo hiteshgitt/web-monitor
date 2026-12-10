@@ -8,6 +8,7 @@
 import { shareVulnerablePackages } from './ruyashield.js';
 import { detectReleases, draftFromFeeds, syncAdvisories } from './advisories.js';
 import { notificationStatement, notifyAdmins } from './alerts.js';
+import { alertEmailStatement, vulnerabilityEmail } from './alertEmail.js';
 import { nowIso, parseJson } from './util.js';
 import { runtimeCvss } from './ratings.js';
 
@@ -484,6 +485,9 @@ export async function scanVulnerabilities(env, fetchIntegration, at = new Date()
     if (alert) {
       statements.push(notificationStatement(env.DB, alert, at));
       alerts += 1;
+      // Something new that is critical or high also goes out by email, with everything open on the site.
+      const email = vulnerabilityEmail(site, fresh, after, at);
+      if (email) statements.push(alertEmailStatement(env.DB, email, at));
     }
     if (okAlert) statements.push(notificationStatement(env.DB, okAlert, at));
   }

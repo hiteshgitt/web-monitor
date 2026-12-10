@@ -30,6 +30,7 @@ import statusRoutes from './routes/status.js';
 import websiteRoutes from './routes/websites.js';
 import { sharedReport } from './lib/reportShares.js';
 import { sendDueReportEmails, unsubscribe } from './lib/reportEmail.js';
+import { sendDueAlertEmails, unsubscribeAlerts } from './lib/alertEmail.js';
 import { handleCallback as googleAnalyticsCallback } from './lib/googleAnalytics.js';
 import { handleCallback as searchConsoleCallback } from './lib/searchConsole.js';
 
@@ -96,6 +97,16 @@ const reportUnsubscribe = async (c) => {
 <div style="background:#fff;border-radius:16px;padding:28px;max-width:420px;margin:16px"><h1 style="font-size:20px;margin:0 0 8px">${ok ? 'You are unsubscribed' : 'This link is not valid'}</h1>
 <p style="margin:0;color:#4a5079">${ok ? 'You will not receive this site health report any more.' : 'The unsubscribe link is incomplete. Copy the whole link from the email.'}</p></div></body>`, ok ? 200 : 400);
 };
+const alertUnsubscribe = async (c) => {
+  const ok = await unsubscribeAlerts(c.env, c.req.query('u'), c.req.query('t'));
+  if (c.req.method === 'POST') return c.body(null, ok ? 200 : 400);
+  return c.html(`<!doctype html><meta name="viewport" content="width=device-width,initial-scale=1"><title>Web Monitor</title>
+<body style="font-family:Arial,sans-serif;background:#eef1fb;color:#1f2557;display:grid;place-items:center;min-height:100vh;margin:0">
+<div style="background:#fff;border-radius:16px;padding:28px;max-width:420px;margin:16px"><h1 style="font-size:20px;margin:0 0 8px">${ok ? 'Security emails are off' : 'This link is not valid'}</h1>
+<p style="margin:0;color:#4a5079">${ok ? 'You will not get critical security alerts by email any more. Alerts still appear in the app and as push notifications; turn emails back on in Alert settings.' : 'The link is incomplete. Copy the whole link from the email.'}</p></div></body>`, ok ? 200 : 400);
+};
+app.get('/alert-email/unsubscribe', alertUnsubscribe);
+app.post('/alert-email/unsubscribe', alertUnsubscribe);
 app.get('/report-email/unsubscribe', reportUnsubscribe);
 app.post('/report-email/unsubscribe', reportUnsubscribe);
 
@@ -160,10 +171,13 @@ export default {
     }
     // PageSpeed is its own run so it does not use the health-check request budget.
     if (controller.cron === '*/15 * * * *') {
-      ctx.waitUntil(sendDueReportEmails(env, new Date(controller.scheduledTime)).then(
-        (summary) => console.log('Report emails', summary),
-        (error) => console.error('Report emails failed:', error),
-      ));
+      // Security alert emails first (they are urgent), then monthly reports with what is left of 5 sends per run.
+      ctx.waitUntil((async () => {
+        const at = new Date(controller.scheduledTime);
+        const alertsSent = await sendDueAlertEmails(env, at).catch((error) => ({ error: error.message, sent: 0 }));
+        console.log('Security alert emails', alertsSent);
+        console.log('Report emails', await sendDueReportEmails(env, at, 5 - (alertsSent.sent || 0)).catch((error) => ({ error: error.message })));
+      })());
       ctx.waitUntil((async () => {
         const at = new Date(controller.scheduledTime);
         // Ruya Lab Pro first, so an account that just got it is not reminded that its trial is ending.

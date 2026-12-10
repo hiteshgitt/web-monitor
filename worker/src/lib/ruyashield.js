@@ -4,6 +4,7 @@
 // Only RuyaShield's /v1/integrations/webmonitor/posture endpoint is called; it returns counts and titles, never evidence.
 import { decryptToken, encryptToken } from './googleAnalytics.js';
 import { notificationStatement, ruyashieldAlerts } from './alerts.js';
+import { alertEmailStatement, ruyashieldEmail } from './alertEmail.js';
 import { ApiError, nowIso, parseJson } from './util.js';
 
 const TOKEN_PATTERN = /^rs_[A-Za-z0-9_-]{20,100}$/;
@@ -203,6 +204,8 @@ async function postureForUser(env, userId, row, { refresh = false, needHosts = [
     env.DB.prepare('UPDATE ruyashield_connections SET posture = ?, posture_at = ?, last_error = NULL, org_name = ?, alert_state = ? WHERE user_id = ?')
       .bind(JSON.stringify(res.data), now, String(res.data.org?.name || row.org_name).slice(0, 120), JSON.stringify(state), userId),
     ...alerts.map((alert) => notificationStatement(env.DB, alert)),
+    // New critical findings are emailed too.
+    ...alerts.filter((alert) => alert.email).map((alert) => alertEmailStatement(env.DB, ruyashieldEmail(alert, alert.email, alert.email.titles))),
     ...suspects,
   ]);
   return { data: res.data, fetchedAt: now };

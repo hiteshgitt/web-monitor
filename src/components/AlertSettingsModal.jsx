@@ -1,6 +1,6 @@
 import AlertIntegrations from './AlertIntegrations';
 import React, { useEffect, useState } from 'react';
-import { X, BellRing, Smartphone, Monitor, Trash2 } from 'lucide-react';
+import { X, BellRing, Smartphone, Monitor, Trash2, MailWarning } from 'lucide-react';
 import {
   browserPushSupported, currentBrowserSubscription, disableBrowserPush, enableBrowserPush,
   fetchAlertSettings, removePushDevice, saveAlertSettings,
@@ -126,6 +126,19 @@ const AlertSettingsModal = ({ onClose }) => {
                   ))}
                 </ul>
                 <p className="mt-2 text-[12px] text-ink-muted">Every alert is still listed under the bell, whatever you switch off here.</p>
+              </section>
+
+              <section className="rounded-2xl border border-brand-100 p-4 flex items-center gap-3">
+                <span className="w-10 h-10 rounded-xl bg-bad-soft text-bad flex items-center justify-center shrink-0"><MailWarning size={18} /></span>
+                <div className="flex-1 min-w-0">
+                  <div className="font-bold text-ink text-sm">Email critical security alerts</div>
+                  <div className="text-[12px] text-ink-muted">
+                    {settings.emailConfigured
+                      ? <>Critical and high vulnerabilities, suspicious code and RuyaShield critical findings, with what to fix, sent to {settings.email || 'your account email'} (Pro).</>
+                      : 'Security emails are not available yet.'}
+                  </div>
+                </div>
+                <Switch checked={prefs.emailSecurity} onChange={(v) => setPref('emailSecurity', v)} disabled={!settings.emailConfigured} label="Email critical security alerts" />
               </section>
 
               <AlertIntegrations />

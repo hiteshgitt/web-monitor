@@ -3,6 +3,7 @@
 // WordPress core files that differ from the release). Each call advances it and returns every open finding.
 // New findings alert at once (critical); a finding is "cleared" only when a complete pass no longer reports it.
 import { notificationStatement } from './alerts.js';
+import { alertEmailStatement, fileScanEmail } from './alertEmail.js';
 import { parseJson } from './util.js';
 import { shareFileFindings } from './ruyashield.js';
 
@@ -64,6 +65,8 @@ export async function syncFileScan(env, site, payload, at = new Date()) {
   } else if (open.length > 1) {
     alert('suspicious_file', `${open.length} suspicious files on ${site.name}`, `${open.slice(0, 3).map((f) => `${loc(f)} (${f.title})`).join('; ')}${open.length > 3 ? `; and ${open.length - 3} more` : ''}. Open Security → Suspicious files.`);
   }
+  const email = fileScanEmail(site, open, at);
+  if (email) statements.push(alertEmailStatement(env.DB, email, at));
   if (cleared.length) alert('suspicious_file_cleared', `Suspicious files cleared on ${site.name}`, `${cleared.length} finding${cleared.length === 1 ? '' : 's'} no longer present after a full scan.`);
   // The first complete pass with nothing found says so once.
   if (state.cycleComplete && !before.firstPassNotified && !findings.length && !rows.length) {

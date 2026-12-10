@@ -125,7 +125,8 @@ const AppShell = ({
   const [editing, setEditing] = useState(null);
   const [showNotifications, setShowNotifications] = useState(false);
   const [isDesktop, setIsDesktop] = useState(() => window.matchMedia('(min-width: 1024px)').matches);
-  const [showAlertSettings, setShowAlertSettings] = useState(false);
+  // The "Alert settings" link in security emails opens it: /app?alertSettings=1
+  const [showAlertSettings, setShowAlertSettings] = useState(() => new URLSearchParams(window.location.search).get('alertSettings') === '1');
   const [showRuyaShield, setShowRuyaShield] = useState(() => new URLSearchParams(window.location.search).get('connect') === 'ruyashield');
   const { notifications, unread: notificationCount, markAllRead } = useNotifications();
   const { isPro, user } = useAuth();
@@ -172,6 +173,15 @@ const AppShell = ({
       window.removeEventListener('open-add-website-modal', open);
       window.removeEventListener('open-notifications', openAlerts);
     };
+  }, []);
+
+  // ...and the parameter is then dropped from the address.
+  useEffect(() => {
+    const params = new URLSearchParams(window.location.search);
+    if (params.get('alertSettings') !== '1') return;
+    params.delete('alertSettings');
+    const rest = params.toString();
+    window.history.replaceState(null, '', `${window.location.pathname}${rest ? `?${rest}` : ''}${window.location.hash}`);
   }, []);
 
   // A browser notification click opens its site: /app?site=<id>&alertType=… on a fresh tab, or a message to an open one

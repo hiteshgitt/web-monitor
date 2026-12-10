@@ -203,13 +203,13 @@ export function renderEmail(report, link, unsubscribeLink, appBase = 'https://we
   return { subject, html, text };
 }
 
-async function resendSend(env, { to, subject, html, text, unsubscribeLink }) {
+export async function resendSend(env, { to, from, subject, html, text, unsubscribeLink }) {
   // RESEND_API_BASE is only for local testing against a stand-in server.
   const res = await fetch(`${env.RESEND_API_BASE || 'https://api.resend.com'}/emails`, {
     method: 'POST',
     headers: { Authorization: `Bearer ${env.RESEND_API_KEY}`, 'Content-Type': 'application/json' },
     body: JSON.stringify({
-      from: env.REPORT_EMAIL_FROM, to: [to], subject, html, text,
+      from: from || env.REPORT_EMAIL_FROM, to: [to], subject, html, text,
       headers: { 'List-Unsubscribe': `<${unsubscribeLink}>`, 'List-Unsubscribe-Post': 'List-Unsubscribe=One-Click' },
     }),
     signal: AbortSignal.timeout(15000),
@@ -246,13 +246,14 @@ export async function sendReportEmail(env, userId, site, recipients) {
 }
 
 // 15-minute job: from the 1st of each month, send every enabled Pro site that has not had this month's email.
-export async function sendDueReportEmails(env, at = new Date()) {
+export async function sendDueReportEmails(env, at = new Date(), limit = SEND_PER_RUN) {
   if (!emailConfigured(env)) return { skipped: 'not-configured' };
+  if (limit <= 0) return { skipped: 'budget' };
   const monthStart = new Date(Date.UTC(at.getUTCFullYear(), at.getUTCMonth(), 1)).toISOString();
   const { results } = await env.DB.prepare(`SELECT e.*, u.plan, u.role FROM report_emails e JOIN users u ON u.id = e.user_id
     WHERE e.enabled = 1 AND (u.plan = 'pro' OR u.role = 'admin') AND (e.last_sent_at IS NULL OR e.last_sent_at < ?)
       AND (e.last_error IS NULL OR e.updated_at < ?)
-    ORDER BY e.last_sent_at LIMIT ?`).bind(monthStart, new Date(at.getTime() - 6 * 3600000).toISOString(), SEND_PER_RUN).all();
+    ORDER BY e.last_sent_at LIMIT ?`).bind(monthStart, new Date(at.getTime() - 6 * 3600000).toISOString(), limit).all();
   let sent = 0;
   for (const row of results) {
     if (!isPro(row)) continue;

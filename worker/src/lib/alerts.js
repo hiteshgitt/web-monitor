@@ -34,7 +34,8 @@ export const categoryOf = (type) => CATEGORY[type] || type;
 // Stored prefs merged over the defaults (everything on)
 export function notifyPrefs(user) {
   const stored = parseJson(user?.notify_prefs) || {};
-  const prefs = { push: stored.push !== false };
+  // emailSecurity: critical security alert emails (alertEmail.js), on unless switched off
+  const prefs = { push: stored.push !== false, emailSecurity: stored.emailSecurity !== false };
   for (const { key } of [...ALERT_TYPES, ...ADMIN_ALERT_TYPES]) prefs[key] = stored[key] !== false;
   return prefs;
 }
@@ -176,7 +177,8 @@ export function ruyashieldAlerts(sites, before, posture) {
       const detail = fresh.length ? fresh.join('; ') : 'Open the Security tab to see the details.';
       if (critical > prev.critical) {
         alerts.push({ userId: site.owner_id, websiteId: site.id, type: 'ruyashield_critical',
-          title: `${plural(critical - prev.critical, 'new critical finding')} on ${site.name}`, body: detail });
+          title: `${plural(critical - prev.critical, 'new critical finding')} on ${site.name}`, body: detail,
+          email: { critical, high, titles } });
       } else if (high > prev.high) {
         alerts.push({ userId: site.owner_id, websiteId: site.id, type: 'ruyashield_high',
           title: `${plural(high - prev.high, 'new high finding')} on ${site.name}`, body: detail });

@@ -2,6 +2,7 @@
 // devices that receive push. The same routes serve both; `accountKey` names the c.var holding the account row.
 import { integrationView, saveIntegrations, testIntegrations } from '../lib/webhooks.js';
 import { Hono } from 'hono';
+import { emailConfigured } from '../lib/reportEmail.js';
 import { ADMIN_ALERT_TYPES, ALERT_TYPES, notifyPrefs, wantsPush } from '../lib/alerts.js';
 import { webPushConfigured } from '../lib/push.js';
 import { serializeNotification } from '../lib/serialize.js';
@@ -53,6 +54,7 @@ export function notificationRoutes({ accountKey, table, types }) {
       types,
       devices: devices.map((d) => ({ _id: d.id, kind: d.kind, label: d.label, createdAt: d.created_at, lastUsedAt: d.last_used_at })),
       webPushPublicKey: webPushConfigured(c.env) ? c.env.VAPID_PUBLIC_KEY : null,
+      ...(table === 'users' ? { emailConfigured: emailConfigured(c.env), email: account.email } : {}),
     });
   });
 
