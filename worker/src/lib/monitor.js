@@ -578,7 +578,8 @@ export async function runMonitoringCycle(env, scheduledTime = Date.now()) {
   }
 
   // Suspicious-file scan (Pro): advance up to two sites' scanners by one batch (every 5 minutes during a pass,
-  // every 6 hours after a complete one). Each call reads at most ~400 files / 3 seconds on the site.
+  // every 6 hours after a complete one). Each call reads at most ~400 files / about 1 second of work on the site
+  // (integration 1.5.4+ pauses every few milliseconds; older versions held the site for up to 3 seconds).
   const scans = sites.filter((s) => filescanDue(s, at)).sort((a, b) => (a.filescan_at || '').localeCompare(b.filescan_at || ''))
     .slice(0, Math.max(0, Math.min(2, budget)));
   budget -= scans.length;

@@ -1,8 +1,10 @@
-// Suspicious-file scan for Web Monitor (1.5.0). Read-only: files are read, never executed, changed or deleted.
+// Suspicious-file scan for Web Monitor (1.5.4). Read-only: files are read, never executed, changed or deleted.
 // Looks inside the project (not node_modules) for server-side scripts dropped into public/, request input reaching
 // child_process / eval, injected JavaScript loaders (also in the built .next output) and cryptominers, each with
 // file, line, rule and a short snippet. Works in small batches (file and time budget per call) and remembers where
 // it stopped in one JSON file in the temp folder; a full pass then starts again, skipping unchanged files.
+// Gentle on the site (1.5.4): about one second of work per call, handing the event loop back to the site's own
+// requests every few milliseconds, and files before the saved position are skipped by name without being read.
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
@@ -11,6 +13,10 @@ import { fileURLToPath } from 'node:url';
 
 const MAX_FILE_BYTES = 2_000_000;
 const MAX_FINDINGS = 200;
+// Work per call and how long the scanner may hold the event loop before it lets other requests run.
+const WORK_MS = 1000;
+const SLICE_MS = 8;
+const yieldToSite = () => new Promise((resolve) => { setImmediate(resolve); });
 const SKIP_DIRS = new Set(['node_modules', '.git', '.next/cache', '.vercel', '.turbo', '.open-next/cache', 'coverage', '.pnpm-store', '.yarn']);
 const CODE_EXT = new Set(['js', 'mjs', 'cjs', 'jsx', 'ts', 'tsx', 'mts', 'cts', 'html', 'htm']);
 const SERVER_SCRIPT_EXT = new Set(['php', 'phtml', 'php5', 'php7', 'phar', 'jsp', 'jspx', 'asp', 'aspx', 'ashx', 'cgi', 'pl', 'py', 'sh']);
@@ -61,7 +67,7 @@ export class FileScanner {
     this.state = stateFile || path.join(os.tmpdir(), `webmonitor-filescan-${createHash('sha1').update(this.base).digest('hex').slice(0, 12)}.json`);
   }
 
-  /** Relative path => { size, mtime, ext } for every candidate file, in a stable order. */
+  /** [relative path, { ext, script }] for every candidate file, in a stable order (stat happens later, only when scanned). */
   * walk() {
     const stack = [''];
     while (stack.length) {
@@ -81,12 +87,8 @@ export class FileScanner {
         const ext = path.extname(e.name).slice(1).toLowerCase();
         const script = SERVER_SCRIPT_EXT.has(ext) && inPublic(rel);
         if (!CODE_EXT.has(ext) && !script) continue;
-        const abs = path.join(this.base, rel);
-        if (SELF && abs === SELF) continue;
-        let st;
-        try { st = fs.statSync(abs); } catch { continue; }
-        if (st.size > MAX_FILE_BYTES) continue;
-        yield [rel, { size: st.size, mtime: Math.floor(st.mtimeMs / 1000), ext, script }];
+        if (SELF && path.join(this.base, rel) === SELF) continue;
+        yield [rel, { ext, script }];
       }
       for (const d of subdirs.reverse()) stack.push(d);
     }
@@ -113,9 +115,20 @@ export class FileScanner {
     return [...out.values()];
   }
 
-  /** One batch: scans up to maxFiles files or `seconds` of work, then returns progress and every open finding. */
-  step(maxFiles = 400, seconds = 3) {
+  /**
+   * One batch: scans up to maxFiles files or `workMs` of work, then returns progress and every open finding.
+   * Async: it pauses every SLICE_MS so the site keeps answering its visitors while a batch runs.
+   */
+  async step(maxFiles = 400, workMs = WORK_MS) {
     const start = Date.now();
+    let busy = 0;
+    let sliceStart = Date.now();
+    const pause = async () => {
+      if (Date.now() - sliceStart < SLICE_MS) return;
+      busy += Date.now() - sliceStart;
+      await yieldToSite();
+      sliceStart = Date.now();
+    };
     const s = this.load();
     let cursor = Number(s.cursor) || 0;
     if (cursor === 0) { s.cycle_started = Math.floor(start / 1000); s.seen = {}; }
@@ -125,11 +138,16 @@ export class FileScanner {
     let index = 0;
     let scanned = 0;
     let done = true;
-    for (const [rel, info] of this.walk()) {
-      if (index++ < cursor) continue;
-      if (scanned >= maxFiles || Date.now() - start > seconds * 1000) { done = false; index--; break; }
+    for (const [rel, found] of this.walk()) {
+      await pause();
+      if (index++ < cursor) { seen[rel] = 1; continue; }
+      if (scanned >= maxFiles || busy + (Date.now() - sliceStart) > workMs) { done = false; index--; break; }
       scanned++;
       seen[rel] = 1;
+      let st;
+      try { st = fs.statSync(path.join(this.base, rel)); } catch { continue; }
+      if (st.size > MAX_FILE_BYTES) continue;
+      const info = { ...found, size: st.size, mtime: Math.floor(st.mtimeMs / 1000) };
       const sig = `${info.size}:${info.mtime}`;
       if (s.files[rel] === sig) continue; // unchanged since the last full pass: its findings still stand
       s.files[rel] = sig;
