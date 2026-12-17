@@ -134,7 +134,7 @@ const AlertSettingsModal = ({ onClose }) => {
                   <div className="font-bold text-ink text-sm">Email critical security alerts</div>
                   <div className="text-[12px] text-ink-muted">
                     {settings.emailConfigured
-                      ? <>Critical and high vulnerabilities, suspicious code and RuyaShield critical findings, with what to fix, sent to {settings.email || 'your account email'} (Pro).</>
+                      ? <>Critical and high vulnerabilities, suspicious code, RuyaShield critical findings and Release Radar (security releases ahead, fixes out), with what to fix, sent to {settings.email || 'your account email'} (Pro).</>
                       : 'Security emails are not available yet.'}
                   </div>
                 </div>

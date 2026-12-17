@@ -76,3 +76,21 @@ test('site-down emails are on unless switched off', () => {
   assert.equal(notifyPrefs({ notify_prefs: null }).emailDowntime, true);
   assert.equal(notifyPrefs({ notify_prefs: JSON.stringify({ emailDowntime: false }) }).emailDowntime, false);
 });
+
+test('Release Radar email: release always, announce only for critical/high; lists each site with its upgrade', async () => {
+  const { advisoryEmail, renderAdvisoryEmail } = await import('../src/lib/alertEmail.js');
+  const adv = { title: 'Upcoming Critical PHP Security Release', label: 'PHP', severity: 'critical', cves: [], release_at: '2026-12-17T14:00:00.000Z', url: 'https://www.php.net/archive/2026.php#2026-12-16-1', mitigation: '' };
+  const sites = [{ id: 's1', name: 'MRSA', version: '8.2.36', target: '8.2.37' }];
+  const ahead = advisoryEmail('u1', adv, 'announce', sites);
+  assert.equal(ahead.kind, 'advisory');
+  assert.equal(ahead.websiteId, 's1');
+  assert.equal(advisoryEmail('u1', { ...adv, severity: 'moderate' }, 'announce', sites), null);
+  assert.ok(advisoryEmail('u1', { ...adv, severity: 'moderate' }, 'release', sites));
+  assert.equal(advisoryEmail('u1', adv, 'release', []), null);
+  const a = renderAdvisoryEmail({ payload: ahead.payload, user: { name: 'Asha K' }, radarLink: 'R', settingsLink: 'S', unsubscribeLink: 'U' });
+  assert.equal(a.subject, 'Critical: PHP security release on 17 Dec 2026, 14:00 UTC, affects MRSA');
+  const r = renderAdvisoryEmail({ payload: advisoryEmail('u1', adv, 'release', sites).payload, user: { name: 'Asha' }, radarLink: 'R', settingsLink: 'S', unsubscribeLink: 'U' });
+  assert.equal(r.subject, 'Critical: PHP security fix is out, upgrade MRSA');
+  assert.match(r.text, /MRSA: PHP 8\.2\.36 -> 8\.2\.37/);
+  assert.match(r.html, /8\.2\.37/);
+});

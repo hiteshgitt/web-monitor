@@ -6,6 +6,8 @@
 //   ruyashield      new critical findings from RuyaShield
 //   site_down       the site has been down for 30 minutes (every plan; alerts.js queues it)
 //   site_up         that site answers again (only after a site_down email went out)
+//   advisory        Release Radar: a security release ahead (critical/high only) or its fix is out, for the owner's
+//                   affected sites (one email per owner and step; advisories.js queues it)
 // The account owner receives them, unless they switched "Email critical security alerts" (notify_prefs.emailSecurity)
 // or "Email when a site is down" (notify_prefs.emailDowntime) off.
 import { emailConfigured, resendSend } from './reportEmail.js';
@@ -382,6 +384,85 @@ export function renderDowntimeEmail({ kind, payload, user, site, siteLink, setti
   return { subject, html, text };
 }
 
+// ---------- Release Radar ----------
+
+/**
+ * The radar email for one owner and step, or null. `phase` 'announce' is emailed only for critical or high
+ * advisories (the bell has the rest); 'release' always is. `sites` = [{ id, name, version, target }].
+ */
+export function advisoryEmail(owner, adv, phase, sites, at = new Date()) {
+  if (!sites.length || (phase === 'announce' && RANK[adv.severity] < 3)) return null;
+  return {
+    userId: owner, websiteId: sites[0].id, kind: 'advisory',
+    payload: { phase, title: adv.title, component: adv.label, severity: adv.severity, cves: (adv.cves || []).slice(0, 5),
+      releaseAt: adv.release_at || null, url: adv.url || null, mitigation: String(adv.mitigation || '').slice(0, 600),
+      sites: sites.slice(0, 20).map((x) => ({ name: x.name, version: x.version, target: x.target || null })), at: at.toISOString() },
+  };
+}
+
+/** {subject, html, text} for a Release Radar email. */
+export function renderAdvisoryEmail({ payload, user, radarLink, settingsLink, unsubscribeLink, appBase = 'https://webmonitor.ruyalab.com' }) {
+  const ahead = payload.phase === 'announce';
+  const sev = sevOf(payload);
+  const sites = payload.sites || [];
+  const names = sites.length === 1 ? sites[0].name : `${sites.length} sites`;
+  const crit = sev === 'critical' ? 'Critical: ' : '';
+  const subject = ahead
+    ? `${crit}${payload.component} security release ${payload.releaseAt ? `on ${when(payload.releaseAt)}` : 'ahead'}, affects ${names}`
+    : `${crit}${payload.component} security fix is out, upgrade ${names}`;
+  const headline = ahead ? `${payload.component} security release ahead` : `${payload.component} security fix is out`;
+  const intro = ahead
+    ? `The ${esc(payload.component)} team has announced a security release${payload.releaseAt ? ` for <b>${esc(when(payload.releaseAt))}</b>` : ''}, highest severity <b>${esc(sev)}</b>. ${sites.length === 1 ? 'Your site runs' : 'These sites of yours run'} an affected version. Plan the upgrade now so it goes in as soon as the fix is out; we email you again when it is.`
+    : `The ${esc(payload.component)} security fix is out${sev === 'critical' || sev === 'high' ? `, highest severity <b>${esc(sev)}</b>` : ''}. ${sites.length === 1 ? 'Your site runs' : 'These sites of yours run'} an affected version: upgrade to the version shown. We mark each site patched as soon as it reports the new version.`;
+  const rows = sites.map((x) => `<tr><td style="padding:10px 0;border-top:1px solid #e6eafb;${FONT};font-size:14px;color:#1f2557"><b>${esc(x.name)}</b></td>
+    <td align="right" style="padding:10px 0;border-top:1px solid #e6eafb;${MONO};font-size:13px;color:#4a5079;white-space:nowrap">${esc(payload.component)} ${esc(x.version)}${!ahead ? ` &rarr; <b style="color:#1d7a55">${esc(x.target || 'a supported branch')}</b>` : ''}</td></tr>`).join('');
+  const accent = sev === 'critical' ? ['#3a1030', '#a3243f', '#e5536a'] : ['#1b2050', '#4653ae', '#8799e8'];
+  const html = `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="color-scheme" content="light"><title>${esc(subject)}</title></head>
+<body style="margin:0;padding:0;background:#eef1fb">
+<div style="display:none;max-height:0;overflow:hidden;opacity:0">${esc(ahead ? `Affects ${names}. Plan the upgrade.` : `Upgrade ${names}.`)}</div>
+<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="background:#eef1fb;background-image:linear-gradient(180deg,#0f1230 0%,#1b2050 260px,#eef1fb 260px,#eef1fb 100%)"><tr><td align="center" style="padding:28px 12px 36px">
+<table role="presentation" width="600" cellpadding="0" cellspacing="0" style="width:100%;max-width:600px">
+  <tr><td style="padding:0 6px 18px"><table role="presentation" width="100%" cellpadding="0" cellspacing="0"><tr>
+    <td><img src="${appBase}/icons/logo-mark-white.png" width="64" height="24" alt="Web Monitor" style="display:block;border:0;height:24px;width:auto"></td>
+    <td align="right" style="${FONT};font-size:11px;letter-spacing:2px;text-transform:uppercase;color:#aab7f0;font-weight:700">Release Radar</td>
+  </tr></table></td></tr>
+  <tr><td style="border-radius:22px;background:${accent[1]};background-image:linear-gradient(135deg,${accent[0]} 0%,${accent[1]} 60%,${accent[2]} 100%)">
+    <table role="presentation" width="100%" cellpadding="0" cellspacing="0"><tr><td style="padding:28px 28px 26px;${FONT}">
+      <span style="display:inline-block;background:rgba(255,255,255,.18);color:#ffffff;border-radius:999px;padding:6px 12px;font-size:11px;font-weight:800;letter-spacing:1.5px;text-transform:uppercase">${ahead ? '&#9200; Coming' : '&#10003; Fix released'} · ${esc(sev)}</span>
+      <div style="font-size:26px;line-height:1.2;font-weight:800;color:#ffffff;padding-top:14px">${esc(headline)}</div>
+      <div style="font-size:13px;color:#f1f3ff;padding-top:8px">${esc(payload.title)}${payload.cves?.length ? ` · ${esc(payload.cves.join(', '))}` : ''}</div>
+    </td></tr></table>
+  </td></tr>
+  <tr><td style="padding-top:16px">
+    <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="background:#ffffff;border-radius:22px">
+      <tr><td style="padding:26px 28px 6px;${FONT};font-size:15px;color:#1f2557;line-height:1.6">Hi ${esc(firstName(user))},<br><br>${intro}</td></tr>
+      <tr><td style="padding:14px 28px 0"><table role="presentation" width="100%" cellpadding="0" cellspacing="0">${rows}</table></td></tr>
+      ${payload.mitigation ? `<tr><td style="padding:16px 28px 0"><table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="background:#f6f7fd;border:1px solid #e6eafb;border-radius:16px"><tr><td style="padding:14px 18px;${FONT};font-size:13px;color:#4a5079;line-height:1.55"><b style="color:#1f2557">${ahead ? 'Do this now' : 'Until you upgrade'}:</b> ${esc(payload.mitigation)}</td></tr></table></td></tr>` : ''}
+      <tr><td align="center" style="padding:26px 28px 8px">
+        <table role="presentation" cellpadding="0" cellspacing="0"><tr><td align="center" style="border-radius:14px;background:#5868cf;background-image:linear-gradient(135deg,#4653ae,#8799e8)">
+          <a href="${esc(radarLink)}" style="display:inline-block;padding:16px 34px;${FONT};font-size:15px;font-weight:800;color:#ffffff;text-decoration:none;border-radius:14px">Open Release Radar &rarr;</a>
+        </td></tr></table>
+      </td></tr>
+      <tr><td style="padding:18px 28px 24px;${FONT};font-size:12px;color:#8a90b2;line-height:1.6">
+        ${payload.url ? `Official notice: <a href="${esc(payload.url)}" style="color:#5868cf">${esc(hostOf(payload.url))}</a>. ` : ''}Versions come from what your sites report to Web Monitor.
+      </td></tr>
+    </table>
+  </td></tr>
+  <tr><td align="center" style="padding:22px 12px 0;${FONT};font-size:11px;color:#8a90b2;line-height:1.7">
+    <b style="color:#4a5079">Web Monitor</b> · uptime, speed and security for your sites · by Ruyalab<br>
+    You get this because your sites run ${esc(payload.component)} and security emails are on.<br>
+    <a href="${esc(settingsLink)}" style="color:#5868cf">Alert settings</a> &nbsp;·&nbsp; <a href="${esc(unsubscribeLink)}" style="color:#5868cf">Stop security emails</a>
+  </td></tr>
+</table>
+</td></tr></table>
+</body></html>`;
+  const text = [`Hi ${firstName(user)},`, '', intro.replace(/<[^>]+>/g, ''), '',
+    ...sites.map((x) => `- ${x.name}: ${payload.component} ${x.version}${!ahead ? ` -> ${x.target || 'a supported branch'}` : ''}`),
+    ...(payload.mitigation ? ['', `${ahead ? 'Do this now' : 'Until you upgrade'}: ${payload.mitigation}`] : []), '',
+    `Release Radar: ${radarLink}`, ...(payload.url ? [`Official notice: ${payload.url}`] : []), '', `Alert settings: ${settingsLink}`, `Stop security emails: ${unsubscribeLink}`].join('\n');
+  return { subject, html, text };
+}
+
 // ---------- sending ----------
 
 /**
@@ -404,6 +485,20 @@ export async function sendDueAlertEmails(env, at = new Date(), limit = SEND_PER_
     const payload = parseJson(row.payload) || {};
     const done = (note) => env.DB.prepare('UPDATE alert_emails SET sent_at = ?, last_error = ? WHERE id = ?').bind(at.toISOString(), note, row.id).run();
     const off = prefs[prefKey(row.kind)] === false;
+    if (row.kind === 'advisory' && !off && row.status === 'active' && row.email) {
+      try {
+        const unsubscribeLink = await unsubscribeUrl(env, row.user_id, 'security');
+        const email = renderAdvisoryEmail({ payload, user: { name: row.user_name }, radarLink: `${appUrl(env)}/app/radar`,
+          settingsLink: `${appUrl(env)}/app?alertSettings=1`, unsubscribeLink, appBase: appUrl(env) });
+        await resendSend(env, { to: row.email, from: env.ALERT_EMAIL_FROM || env.REPORT_EMAIL_FROM, unsubscribeLink, ...email });
+        await done(null);
+        sent += 1;
+      } catch (error) {
+        failed += 1;
+        await env.DB.prepare('UPDATE alert_emails SET attempts = attempts + 1, last_error = ? WHERE id = ?').bind(String(error.message).slice(0, 300), row.id).run();
+      }
+      continue;
+    }
     if (off || row.status !== 'active' || !row.site_url || !row.email) {
       await done(off ? 'off' : 'skipped');
       skipped += 1;

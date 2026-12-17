@@ -7,6 +7,7 @@
 //   "patched in 3 h 12 min" and the fleet view counts it.
 // Exposure rules (e.g. a PHP ini value) narrow "affected" to "exposed" when the integration reports its config.
 import { notificationStatement } from './alerts.js';
+import { advisoryEmail, alertEmailStatement } from './alertEmail.js';
 import { compareVersions, cveCvss, parseSemver } from './vulnerabilities.js';
 import { ApiError, newId, parseJson } from './util.js';
 
@@ -219,6 +220,8 @@ export async function syncAdvisories(env, at = new Date(), onlyId = null) {
           title: `Security release ahead: ${adv.title}`,
           body: `${adv.release_at ? `Due ${releaseTime(adv.release_at)}. ` : ''}Affects ${names}${cveText}. ${adv.mitigation ? `Do this now: ${adv.mitigation}` : 'Plan the upgrade as soon as it is out.'}${okLines ? ` OK: ${okLines}.` : ''}`.slice(0, 900),
         }, at));
+        const mail = advisoryEmail(owner, { ...adv, label, cves }, 'announce', b.announce.map((x) => ({ id: x.site.id, name: x.site.name, version: x.ev.version })), at);
+        if (mail) statements.push(alertEmailStatement(env.DB, mail, at));
         for (const x of b.announce) statements.push(env.DB.prepare('UPDATE advisory_sites SET notified_announce_at = ? WHERE advisory_id = ? AND website_id = ?').bind(now, adv.id, x.site.id));
         notices += 1;
       }
@@ -229,6 +232,8 @@ export async function syncAdvisories(env, at = new Date(), onlyId = null) {
           title: `${adv.severity === 'critical' ? 'Critical: ' : ''}${label} security fix is out, upgrade ${b.release.length === 1 ? b.release[0].site.name : `${b.release.length} sites`}`,
           body: `${adv.title}${cveText}. ${lines}.${adv.mitigation ? ` Until then: ${adv.mitigation}` : ''}${okLines ? ` OK: ${okLines}.` : ''}`.slice(0, 900),
         }, at));
+        const mail = advisoryEmail(owner, { ...adv, label, cves }, 'release', b.release.map((x) => ({ id: x.site.id, name: x.site.name, version: x.ev.version, target: x.ev.target })), at);
+        if (mail) statements.push(alertEmailStatement(env.DB, mail, at));
         for (const x of b.release) statements.push(env.DB.prepare('UPDATE advisory_sites SET notified_release_at = ? WHERE advisory_id = ? AND website_id = ?').bind(now, adv.id, x.site.id));
         notices += 1;
       }
