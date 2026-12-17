@@ -1,8 +1,10 @@
 import { API_BASE_URL } from '../config/api';
 import { apiFetch } from './session';
 
-export async function fetchSiteReport(siteId, days) {
-  const response = await apiFetch(`${API_BASE_URL}/websites/${siteId}/report?days=${days}`);
+// days: 1, 7, 30 or 90; or since: an ISO time to measure from (the "Since…" period).
+export async function fetchSiteReport(siteId, days, since = null) {
+  const query = since ? `since=${encodeURIComponent(since)}` : `days=${days}`;
+  const response = await apiFetch(`${API_BASE_URL}/websites/${siteId}/report?${query}`);
   const data = await response.json().catch(() => ({}));
   if (!response.ok) throw new Error(data.error || 'The report could not be loaded.');
   return data;
@@ -18,6 +20,8 @@ async function call(path, options = {}) {
   return data;
 }
 
+// Saves the site's "Since…" start: 'now', an ISO time, or null to clear it.
+export const saveReportSince = (siteId, since) => call(`/websites/${siteId}/report/since`, { method: 'PUT', body: JSON.stringify({ since }) });
 // Microsoft Clarity (Pro)
 export const fetchClarity = (siteId) => call(`/websites/${siteId}/clarity`);
 export const saveClarity = (siteId, body) => call(`/websites/${siteId}/clarity`, { method: 'PUT', body: JSON.stringify(body) });

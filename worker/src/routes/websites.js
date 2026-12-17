@@ -4,7 +4,7 @@ import { accessibilityScanAllowed, readAccessibility, scanAccessibility } from '
 import { attestationState, issueAttestation, revokeAttestation } from '../lib/attestation.js';
 import { Hono } from 'hono';
 import { isPro, loadOwnedWebsite, requirePro } from '../lib/auth.js';
-import { buildReport, REPORT_PERIODS } from '../lib/report.js';
+import { buildReport, parseSince, REPORT_PERIODS } from '../lib/report.js';
 import { createShare, listShares, MOBILE_SHARE_LABEL, revokeShare } from '../lib/reportShares.js';
 import { getReportEmail, saveReportEmail, sendReportEmail } from '../lib/reportEmail.js';
 import { attachProperty, connectUrl, pendingProperties } from '../lib/googleAnalytics.js';
@@ -142,16 +142,32 @@ websites.delete('/:id', async (c) => {
 websites.get('/:id/report', async (c) => {
   const user = c.get('user');
   if (!isPro(user)) throw new ApiError(402, 'The site health report is part of the Pro plan', { code: 'PRO_REQUIRED' });
+  const site = c.get('website');
+  // ?since=<ISO time> measures from that moment; ?since=saved uses the site's saved start.
+  const sinceParam = c.req.query('since');
+  if (sinceParam) {
+    const raw = sinceParam === 'saved' ? site.report_since : sinceParam;
+    if (!raw) throw new ApiError(400, 'No start saved yet. Press "Start fresh from now" or choose a date and time.');
+    return c.json(await buildReport(c.env, user.id, site, 30, new Date(), { since: parseSince(raw) }));
+  }
   const days = Number(c.req.query('days')) || 30;
   if (!REPORT_PERIODS.includes(days)) throw new ApiError(400, `Choose a period of ${REPORT_PERIODS.join(', ')} days.`);
-  return c.json(await buildReport(c.env, user.id, c.get('website'), days));
+  return c.json(await buildReport(c.env, user.id, site, days));
+});
+
+// Saves the site's "Since…" start: { since: 'now' | ISO time | null }.
+websites.put('/:id/report/since', requirePro, async (c) => {
+  const { since } = await c.req.json().catch(() => ({}));
+  const value = since == null || since === '' ? null : since === 'now' ? new Date().toISOString() : parseSince(since).toISOString();
+  await c.env.DB.prepare('UPDATE websites SET report_since = ?, updated_at = ? WHERE id = ?').bind(value, nowIso(), c.get('website').id).run();
+  return c.json({ since: value });
 });
 
 // Private client links to the report (Pro).
 websites.get('/:id/report/shares', requirePro, async (c) => c.json(await listShares(c.env, c.get('user').id, c.get('website').id)));
 websites.post('/:id/report/shares', requirePro, async (c) => {
-  const { days, expiresInDays, label } = await c.req.json().catch(() => ({}));
-  return c.json(await createShare(c.env, c.get('user').id, c.get('website').id, { days, expiresInDays, label }), 201);
+  const { days, since, expiresInDays, label } = await c.req.json().catch(() => ({}));
+  return c.json(await createShare(c.env, c.get('user').id, c.get('website').id, { days, since, expiresInDays, label }), 201);
 });
 // The mobile app opens the report in the phone's browser through a private link that lasts one day.
 const OPEN_TYPES = ['full', 'security', 'accessibility', 'performance', 'controls'];

@@ -11,12 +11,11 @@ import LoginActivityView from '../security/LoginActivityView';
 import ControlsChecklist from './ControlsChecklist';
 import { REPORT_UPGRADE } from './reportUpgrade';
 import Logo from '../Logo';
-import { fetchSiteReport } from '../../services/report';
+import { fetchSiteReport, saveReportSince } from '../../services/report';
 import { useAuth } from '../../contexts/AuthContext';
 
 const PERIODS = [1, 7, 30, 90];
 // 1 = the last 24 hours (hour by hour): the latest picture, without older outages pulling the score down.
-const periodLabel = (days) => (days === 1 ? 'last 24 hours' : `${days} days`);
 
 const PART_LABELS = {
   uptime: 'Uptime',
@@ -42,6 +41,13 @@ const barColor = (score) => (score >= 90 ? 'bg-good' : score >= 70 ? 'bg-warn' :
 const fmtDate = (iso) => (iso ? new Date(iso).toLocaleDateString(undefined, { day: 'numeric', month: 'short', year: 'numeric' }) : '—');
 const fmtDateTime = (iso) => (iso ? new Date(iso).toLocaleString(undefined, { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' }) : '—');
 const fmtMinutes = (m) => (m < 60 ? `${m} min` : m < 1440 ? `${Math.floor(m / 60)} h ${m % 60} min` : `${Math.floor(m / 1440)} d ${Math.floor((m % 1440) / 60)} h`);
+const periodLabel = (period) => (period.since ? `since ${fmtDateTime(period.since)}` : period.days === 1 ? 'last 24 hours' : `${period.days} days`);
+// The header's period chip: the "Since…" start, a site added during the period, or the plain date range.
+const periodChip = (period) => {
+  if (period.since) return `Since ${fmtDateTime(period.since)} · ${fmtMinutes(period.monitoredMinutes)}`;
+  if (period.monitoredFrom && period.monitoredFrom > period.from) return `Monitored since ${fmtDateTime(period.monitoredFrom)} · ${fmtMinutes(period.monitoredMinutes)}`;
+  return `${fmtDate(period.from)} – ${fmtDate(period.to)}`;
+};
 
 // `page`: in the PDF this section starts on a new page.
 const Section = ({ title, aside, children, page = false, id }) => (
@@ -415,7 +421,8 @@ export const FullReport = ({ report, type = 'full' }) => {
           <div className="hidden print:block"><ScoreRing score={report.score.overall} /></div>
           <ul className="space-y-2.5">
             {Object.entries(PART_LABELS).map(([k, label]) => {
-              const [color, word] = tone(parts[k]);
+              // Uptime with under an hour of checks: shown as measuring, left out of the score.
+              const [color, word] = k === 'uptime' && u.measuring && u.checks > 0 ? ['text-ink-muted', `Measuring, ${u.checks} min so far`] : tone(parts[k]);
               return (
                 <li key={k} className="grid grid-cols-[1fr_auto] sm:grid-cols-[12rem_1fr_9rem] items-center gap-x-3 gap-y-1 text-sm">
                   <span className="text-ink-soft">{label}</span>
@@ -429,7 +436,7 @@ export const FullReport = ({ report, type = 'full' }) => {
           </ul>
         </div>
         <div className="grid grid-cols-2 lg:grid-cols-3 print:grid-cols-3 gap-3 mt-6">
-          <Stat label="Uptime" value={u.percent == null ? '—' : `${u.percent}%`} sub={`${u.incidentCount} incident${u.incidentCount === 1 ? '' : 's'}`} />
+          <Stat label="Uptime" value={u.percent == null ? '—' : `${u.percent}%`} sub={u.measuring ? `Measuring: scored after 60 checks (${u.checks} so far)` : `${u.incidentCount} incident${u.incidentCount === 1 ? '' : 's'}`} />
           <Stat label="Downtime" value={fmtMinutes(u.downtimeMinutes)} />
           <Stat label="Avg response" value={u.avgResponseMs == null ? '—' : `${u.avgResponseMs} ms`} />
           <Stat label="Mobile speed" value={sp?.lab?.mobile?.score ?? '—'} sub="PageSpeed, out of 100" />
@@ -631,7 +638,12 @@ export const FullReport = ({ report, type = 'full' }) => {
 const SiteReport = () => {
   const { siteId } = useParams();
   const { isPro } = useAuth();
+  // 1, 7, 30, 90, or 'since' (measure from a saved start, e.g. after a fix)
   const [days, setDays] = useState(30);
+  const [since, setSince] = useState(null);
+  const [sinceInput, setSinceInput] = useState('');
+  const [sinceBusy, setSinceBusy] = useState(false);
+  const [sinceError, setSinceError] = useState('');
   const [type, setType] = useState('full');
   const [result, setResult] = useState({ key: null, report: null, error: '' });
   const [showUpgrade, setShowUpgrade] = useState(!isPro);
@@ -643,16 +655,32 @@ const SiteReport = () => {
     query.addEventListener('change', update);
     return () => query.removeEventListener('change', update);
   }, []);
-  const key = `${siteId}:${days}`;
+  const sinceMode = days === 'since';
+  const key = `${siteId}:${days}:${sinceMode ? since : ''}`;
 
   useEffect(() => {
-    if (!isPro) return undefined;
+    if (!isPro || (sinceMode && !since)) return undefined;
     let live = true;
-    fetchSiteReport(siteId, days)
+    fetchSiteReport(siteId, days, sinceMode ? since : null)
       .then((report) => live && setResult({ key, report, error: '' }))
       .catch((err) => live && setResult({ key, report: null, error: err.message }));
     return () => { live = false; };
-  }, [siteId, days, key, isPro]);
+  }, [siteId, days, since, sinceMode, key, isPro]);
+
+  // Saves the start ('now' or the picked time) for this site and measures from it.
+  const startSince = async (value) => {
+    setSinceBusy(true);
+    setSinceError('');
+    try {
+      const saved = await saveReportSince(siteId, value);
+      setSince(saved.since);
+      setDays('since');
+    } catch (err) {
+      setSinceError(err.message);
+    } finally {
+      setSinceBusy(false);
+    }
+  };
 
 
   if (!isPro) {
@@ -671,18 +699,37 @@ const SiteReport = () => {
     );
   }
 
-  const loading = result.key !== key;
+  const loading = result.key !== key && !(sinceMode && !since);
   const { report, error } = result.key === key ? result : { report: null, error: '' };
+  // The saved start comes with any report; "Since…" picks it up without another request.
+  const savedSince = since || result.report?.savedSince || null;
+  const chooseSince = () => { if (savedSince) setSince(savedSince); setDays('since'); };
 
   const periodCard = (
     <section className="bg-white rounded-3xl border border-brand-100 p-5 shadow-card">
       <h2 className="text-[11px] font-extrabold uppercase tracking-widest text-ink-muted">Report period</h2>
-      <div className="mt-3 grid grid-cols-4 rounded-xl bg-canvas p-1" role="group" aria-label="Report period">
+      <div className="mt-3 grid grid-cols-5 rounded-xl bg-canvas p-1" role="group" aria-label="Report period">
         {PERIODS.map((p) => (
           <button key={p} type="button" onClick={() => setDays(p)} aria-pressed={days === p}
-            className={`py-2 rounded-lg text-xs font-bold whitespace-nowrap transition-colors ${days === p ? 'bg-white text-brand-700 shadow-card' : 'text-ink-soft hover:text-ink'}`}>{p === 1 ? '24 h' : `${p} days`}</button>
+            className={`py-2 rounded-lg text-xs font-bold whitespace-nowrap transition-colors ${days === p ? 'bg-white text-brand-700 shadow-card' : 'text-ink-soft hover:text-ink'}`}>{p === 1 ? '24 h' : `${p} d`}</button>
         ))}
+        <button type="button" onClick={chooseSince} aria-pressed={sinceMode}
+          className={`py-2 rounded-lg text-xs font-bold whitespace-nowrap transition-colors ${sinceMode ? 'bg-white text-brand-700 shadow-card' : 'text-ink-soft hover:text-ink'}`}>Since…</button>
       </div>
+      {sinceMode && (
+        <div className="mt-3 rounded-2xl bg-canvas p-3 space-y-2.5">
+          <p className="text-[12px] text-ink-soft leading-relaxed">
+            {since ? <>Measuring from <b className="text-ink">{fmtDateTime(since)}</b>. Older outages stay in the 7, 30 and 90-day views.</> : 'Measure from a moment you choose, for example right after a fix. Nothing is deleted.'}
+          </p>
+          <button type="button" onClick={() => startSince('now')} disabled={sinceBusy} className="btn-primary w-full">{since ? 'Start again from now' : 'Start fresh from now'}</button>
+          <div className="flex gap-2">
+            <input type="datetime-local" value={sinceInput} onChange={(e) => setSinceInput(e.target.value)} aria-label="Measure from date and time"
+              className="min-w-0 flex-1 rounded-xl border border-brand-100 bg-white px-2.5 py-2 text-xs" />
+            <button type="button" onClick={() => startSince(new Date(sinceInput).toISOString())} disabled={sinceBusy || !sinceInput} className="btn-secondary px-3!">Use</button>
+          </div>
+          {sinceError && <p className="text-[12px] text-bad">{sinceError}</p>}
+        </div>
+      )}
       <p className="text-[11px] leading-relaxed text-ink-muted mt-2.5">
         Uptime and incidents cover the period. Speed, security and site health are always the latest scan.
         {report && !loading && <span className="block mt-1">Built {new Date(report.generatedAt).toLocaleTimeString(undefined, { hour: '2-digit', minute: '2-digit' })} from checks made every minute.</span>}
@@ -714,7 +761,7 @@ const SiteReport = () => {
             <aside className="space-y-4 sticky top-6 order-last print:hidden">
               {periodCard}
               <AttestationPanel siteId={siteId} />
-              <ReportSharePanel siteId={siteId} days={days} />
+              <ReportSharePanel siteId={siteId} days={sinceMode ? 30 : days} since={sinceMode ? since : null} />
               <ReportEmailPanel siteId={siteId} />
               <BrandingPanel />
             </aside>
@@ -724,13 +771,18 @@ const SiteReport = () => {
             {loading && (
               <div className="bg-white rounded-3xl border border-brand-100 p-8 text-sm text-ink-muted animate-pulse">Building the report…</div>
             )}
+            {sinceMode && !since && (
+              <div className="bg-white rounded-3xl border border-brand-100 p-8 text-sm text-ink-soft">
+                Choose where the report starts: <b className="text-ink">Start fresh from now</b>, or pick a date and time under Report period. The report then counts only what happened from that moment.
+              </div>
+            )}
             {report && !loading && <FullReport report={report} type={type} />}
           </main>
 
           {!isDesktop && (
             <div className="space-y-4 print:hidden">
               <AttestationPanel siteId={siteId} />
-              <ReportSharePanel siteId={siteId} days={days} />
+              <ReportSharePanel siteId={siteId} days={sinceMode ? 30 : days} since={sinceMode ? since : null} />
               <ReportEmailPanel siteId={siteId} />
               <BrandingPanel />
             </div>
@@ -772,7 +824,7 @@ export const ReportHeader = ({ report, type = 'full' }) => {
               <>
                 <p className="text-sm text-white/75 mt-2 font-mono truncate">{report.site.url}</p>
                 <div className="flex flex-wrap gap-2 mt-5">
-                  <span className="px-3 py-1.5 rounded-full bg-white/15 text-xs font-bold">{fmtDate(report.period.from)} – {fmtDate(report.period.to)}</span>
+                  <span className="px-3 py-1.5 rounded-full bg-white/15 text-xs font-bold">{periodChip(report.period)}</span>
                   <span className="px-3 py-1.5 rounded-full bg-white/15 text-xs font-bold">Uptime {u.percent == null ? '—' : `${u.percent}%`}</span>
                   <span className="px-3 py-1.5 rounded-full bg-white/15 text-xs font-bold">{u.incidentCount} incident{u.incidentCount === 1 ? '' : 's'}</span>
                   <span className="px-3 py-1.5 rounded-full bg-white/15 text-xs font-bold">{report.actionPlan.length} to fix</span>
@@ -809,7 +861,7 @@ export const ReportHeader = ({ report, type = 'full' }) => {
         <h1 className="text-3xl font-extrabold text-ink mt-3">{report?.site.name}</h1>
         {report && (
           <p className="text-sm text-ink-muted mt-1">
-            <span className="font-mono">{report.site.url}</span> · {fmtDate(report.period.from)} – {fmtDate(report.period.to)} ({periodLabel(report.period.days)}) · prepared {fmtDate(report.generatedAt)}
+            <span className="font-mono">{report.site.url}</span> · {periodChip(report.period)} ({periodLabel(report.period)}) · prepared {fmtDate(report.generatedAt)}
           </p>
         )}
       </header>

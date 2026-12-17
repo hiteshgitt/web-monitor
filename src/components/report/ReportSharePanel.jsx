@@ -6,7 +6,9 @@ const EXPIRY = [7, 30, 90, 365];
 const fmtDate = (iso) => (iso ? new Date(iso).toLocaleDateString(undefined, { day: 'numeric', month: 'short', year: 'numeric' }) : '—');
 
 // Pro: private links to this report for a client. The link is shown once; afterwards it can only be revoked.
-const ReportSharePanel = ({ siteId, days }) => {
+const shareKind = (sh) => (sh.since ? `since ${fmtDate(sh.since)}` : sh.days === 1 ? '24-hour' : `${sh.days}-day`);
+
+const ReportSharePanel = ({ siteId, days, since = null }) => {
   const [shares, setShares] = useState([]);
   const [label, setLabel] = useState('');
   const [expiresInDays, setExpiresInDays] = useState(30);
@@ -27,7 +29,7 @@ const ReportSharePanel = ({ siteId, days }) => {
     setBusy(true);
     setError('');
     try {
-      const share = await createReportShare(siteId, { days, expiresInDays, label });
+      const share = await createReportShare(siteId, since ? { since, expiresInDays, label } : { days, expiresInDays, label });
       setCreated(share);
       setLabel('');
       await load();
@@ -65,7 +67,7 @@ const ReportSharePanel = ({ siteId, days }) => {
         <Link2 size={18} className="text-brand-600" />
         <h2 className="text-base font-extrabold text-ink">Share with a client</h2>
       </div>
-      <p className="text-xs text-ink-soft mt-1.5 leading-relaxed">A private link to this {days === 1 ? '24-hour' : `${days}-day`} report. No account needed; your client can download the PDF.</p>
+      <p className="text-xs text-ink-soft mt-1.5 leading-relaxed">A private link to this {since ? `“since ${fmtDate(since)}”` : days === 1 ? '24-hour' : `${days}-day`} report{since ? ', always measured from that start' : ''}. No account needed; your client can download the PDF.</p>
 
       <form onSubmit={create} className="mt-4 grid gap-2">
         <input value={label} onChange={(e) => setLabel(e.target.value)} maxLength={80} placeholder="Who is it for? (optional)"
@@ -93,7 +95,7 @@ const ReportSharePanel = ({ siteId, days }) => {
           {ownShares.map((sh) => (
             <li key={sh.id} className="flex flex-wrap items-center gap-x-3 gap-y-0.5 px-3.5 py-2.5 text-sm">
               <span className="font-bold text-ink">{sh.label || 'Untitled link'}</span>
-              <span className="order-last basis-full text-[11px] text-ink-muted">{sh.days === 1 ? '24-hour' : `${sh.days}-day`} · expires {fmtDate(sh.expiresAt)} · {sh.lastViewedAt ? `opened ${fmtDate(sh.lastViewedAt)}` : 'not opened yet'}</span>
+              <span className="order-last basis-full text-[11px] text-ink-muted">{shareKind(sh)} · expires {fmtDate(sh.expiresAt)} · {sh.lastViewedAt ? `opened ${fmtDate(sh.lastViewedAt)}` : 'not opened yet'}</span>
               <button type="button" onClick={() => revoke(sh.id)} className="ml-auto inline-flex items-center gap-1 text-xs font-bold text-bad hover:underline"><Trash2 size={13} /> Revoke</button>
             </li>
           ))}

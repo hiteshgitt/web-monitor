@@ -82,3 +82,14 @@ test('report: Clarity days summed and averaged over the period', () => {
   assert.equal(visitorExperience({ connected: false }), null);
   assert.deepEqual(visitorExperience({ connected: true, history: [], links: null }), { connected: true, days: 0, links: null });
 });
+
+test('report "Since…": the start must be a real time in the last 90 days, not in the future', async () => {
+  const { parseSince, MIN_UPTIME_CHECKS } = await import('../src/lib/report.js');
+  const now = new Date('2026-12-17T12:00:00Z');
+  assert.equal(parseSince('2026-12-17T10:30:00.000Z', now).toISOString(), '2026-12-17T10:30:00.000Z');
+  assert.throws(() => parseSince('2026-12-18T10:00:00Z', now), /future/);
+  assert.throws(() => parseSince('2026-08-01T10:00:00Z', now), /90 days/);
+  assert.throws(() => parseSince('yesterday', now), /valid/);
+  assert.throws(() => parseSince('', now), /valid/);
+  assert.equal(MIN_UPTIME_CHECKS, 60);
+});

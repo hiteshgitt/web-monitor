@@ -1,7 +1,7 @@
 // Site health report: uptime and speed from Web Monitor, the public security check, and RuyaShield findings,
 // for one site over a period. One score summarises the parts that have data; parts without data are listed as
 // "not measured" and left out of the score instead of counting as a pass.
-import { UP_STATUSES, dayKey, daysAgo, hourKey, parseJson } from './util.js';
+import { ApiError, UP_STATUSES, dayKey, daysAgo, hourKey, parseJson } from './util.js';
 import { readSecurityScan } from './securityScan.js';
 import { readVitals } from './webVitals.js';
 import { ruyashieldForSite } from './ruyashield.js';
@@ -38,6 +38,19 @@ export function visitorExperience(clarity) {
 
 // 1 = the last 24 hours, read from the per-minute checks (hour by hour) instead of the daily totals.
 export const REPORT_PERIODS = [1, 7, 30, 90];
+
+// Uptime is scored only with at least an hour of checks (one a minute); before that it shows "measuring".
+export const MIN_UPTIME_CHECKS = 60;
+const SINCE_MAX_DAYS = 90;
+
+/** A "Since…" start: an ISO time in the last 90 days, not in the future. Returns a Date or throws. */
+export function parseSince(input, now = new Date()) {
+  const at = new Date(String(input || ''));
+  if (!input || Number.isNaN(at.getTime())) throw new ApiError(400, 'Choose a valid start date and time.');
+  if (at.getTime() > now.getTime() + 60000) throw new ApiError(400, 'The start can not be in the future.');
+  if (at.getTime() < now.getTime() - SINCE_MAX_DAYS * 86400e3) throw new ApiError(400, `The start can be at most ${SINCE_MAX_DAYS} days ago.`);
+  return at;
+}
 
 // Per-hour buckets {day, total, up, response_sum} for the last 24 hours, from the stored minute checks.
 async function hourRows(env, siteId, from) {
@@ -277,12 +290,35 @@ export function vulnerabilityAssessment({ patching, security, publicChecks, site
   };
 }
 
-export async function buildReport(env, userId, site, days, now = new Date()) {
-  const from = daysAgo(days, now);
+// "Since…" rows: hour by hour for up to two days; after that the partial first day (from its minute checks) and
+// then whole days.
+async function sinceRows(env, siteId, from, now) {
+  if (now - from <= 48 * 3600e3) return hourRows(env, siteId, from);
+  const firstDay = (await hourRows(env, siteId, from)).filter((b) => b.day.startsWith(dayKey(from)));
+  const first = firstDay.reduce((t, b) => ({ ...t, total: t.total + b.total, up: t.up + b.up, response_sum: t.response_sum + b.response_sum }),
+    { day: dayKey(from), total: 0, up: 0, response_sum: 0 });
+  const { results } = await env.DB.prepare('SELECT day, total, up, response_sum FROM check_days WHERE website_id = ? AND day > ? ORDER BY day')
+    .bind(siteId, dayKey(from)).all();
+  return [...(first.total ? [first] : []), ...results];
+}
+
+/**
+ * `days` is 1 (last 24 hours), 7, 30 or 90; `options.since` (a Date or ISO time) measures from that moment to now
+ * instead.
+ */
+export async function buildReport(env, userId, site, days, now = new Date(), { since = null } = {}) {
+  const sinceMode = Boolean(since);
+  const from = sinceMode ? new Date(since) : daysAgo(days, now);
+  // Days the period covers, for the parts that take whole days (logins, Clarity).
+  const spanDays = sinceMode ? Math.max(1, Math.ceil((now - from) / 86400e3)) : days;
+  // A site added during the period was only monitored from then.
+  const created = site.created_at ? new Date(site.created_at) : null;
+  const monitoredFrom = created && created > from ? created : from;
   const [dayRows, incidentRows, scan, vitals, ruyashield, patching] = await Promise.all([
-    days === 1 ? hourRows(env, site.id, from)
-      : env.DB.prepare('SELECT day, total, up, response_sum FROM check_days WHERE website_id = ? AND day >= ? ORDER BY day')
-        .bind(site.id, dayKey(from)).all().then((r) => r.results),
+    sinceMode ? sinceRows(env, site.id, from, now)
+      : days === 1 ? hourRows(env, site.id, from)
+        : env.DB.prepare('SELECT day, total, up, response_sum FROM check_days WHERE website_id = ? AND day >= ? ORDER BY day')
+          .bind(site.id, dayKey(from)).all().then((r) => r.results),
     env.DB.prepare(`SELECT started_at, ended_at, status, message, cause, component, hint FROM incidents
       WHERE website_id = ? AND (ended_at IS NULL OR ended_at >= ?) AND started_at <= ? ORDER BY started_at DESC`)
       .bind(site.id, from.toISOString(), now.toISOString()).all().then((r) => r.results),
@@ -304,6 +340,8 @@ export async function buildReport(env, userId, site, days, now = new Date()) {
   }));
   const uptime = {
     checks: total,
+    // Under an hour of checks the percentage moves with every single check: shown, but not scored.
+    measuring: total < MIN_UPTIME_CHECKS,
     percent: uptimePct,
     avgResponseMs: up ? Math.round(responseSum / up) : null,
     downtimeMinutes: incidents.reduce((t, i) => t + i.minutes, 0),
@@ -408,7 +446,7 @@ export async function buildReport(env, userId, site, days, now = new Date()) {
 
   // RuyaShield findings only count once an assessment has run; no assessment is "not measured", not a pass.
   const parts = {
-    uptime: uptimePct == null ? null : uptimeScore(uptimePct),
+    uptime: uptimePct == null || total < MIN_UPTIME_CHECKS ? null : uptimeScore(uptimePct),
     security: security.open && security.lastAssessment ? securityScore(security.open) : null,
     speed: typeof speed?.score === 'number' ? speed.score : null,
     publicChecks: publicChecksScore(scan),
@@ -416,14 +454,23 @@ export async function buildReport(env, userId, site, days, now = new Date()) {
 
   const brand = await brandFor(env, userId).catch(() => null);
   const accessibility = await readAccessibility(env, site.id).catch(() => null);
-  const visitors = visitorExperience(await readClarity(env, site, Math.max(days, 1), now).catch(() => null));
-  const loginActivity = site.platform === 'wordpress' ? await securityActivity(env, site.id, days, now).catch(() => null) : null;
+  const visitors = visitorExperience(await readClarity(env, site, spanDays, now).catch(() => null));
+  const loginActivity = site.platform === 'wordpress' ? await securityActivity(env, site.id, spanDays, now).catch(() => null) : null;
   const assessment = vulnerabilityAssessment({ patching, security, publicChecks, siteHealth, platform: site.platform });
 
   return {
     site: { id: site.id, name: site.name, url: site.url, platform: site.platform },
     brand,
-    period: { days, from: from.toISOString(), to: now.toISOString() },
+    period: {
+      days: sinceMode ? null : days,
+      since: sinceMode ? from.toISOString() : null,
+      from: from.toISOString(),
+      to: now.toISOString(),
+      monitoredFrom: monitoredFrom.toISOString(),
+      monitoredMinutes: Math.max(0, Math.round((now - monitoredFrom) / 60000)),
+    },
+    // The site's saved "Since…" start (the owner's report page offers it); removed from client links.
+    savedSince: site.report_since || null,
     generatedAt: now.toISOString(),
     score: { overall: overallScore(parts), parts, weights: SCORE_WEIGHTS },
     uptime,
