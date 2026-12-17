@@ -85,9 +85,9 @@ const ClarityPanel = ({ siteId }) => {
         </div>
         {data?.connected && (
           <div className="flex flex-wrap items-center gap-2">
-            {links && <a href={links.heatmaps} target="_blank" rel="noreferrer" className="btn-primary"><ExternalLink size={15} /> Heatmaps</a>}
-            {links && <a href={links.recordings} target="_blank" rel="noreferrer" className="btn-ghost"><ExternalLink size={15} /> Recordings</a>}
-            <button type="button" onClick={() => act(() => refreshClarityNow(siteId))} disabled={busy} className="btn-ghost" title="At most every 2 hours: Clarity allows 10 reads a day">
+            {links && <a href={links.heatmaps} target="_blank" rel="noreferrer" className="btn-primary whitespace-nowrap"><ExternalLink size={15} /> Heatmaps</a>}
+            {links && <a href={links.recordings} target="_blank" rel="noreferrer" className="btn-secondary"><ExternalLink size={15} /> Recordings</a>}
+            <button type="button" onClick={() => act(() => refreshClarityNow(siteId))} disabled={busy} className="btn-secondary" title="At most every 2 hours: Clarity allows 10 reads a day">
               <RefreshCw size={15} className={busy ? 'animate-spin' : ''} /> Refresh
             </button>
           </div>
@@ -161,7 +161,7 @@ const ClarityPanel = ({ siteId }) => {
                   <input type="text" value={project} onChange={(e) => setProject(e.target.value)} placeholder="Clarity project link or id"
                     className="flex-1 min-w-[16rem] rounded-xl border border-brand-100 px-3 py-2 text-sm" aria-label="Clarity project link or id" />
                   <button type="submit" disabled={busy} className="btn-primary">Save</button>
-                  <button type="button" onClick={() => setEditing(false)} className="btn-ghost">Cancel</button>
+                  <button type="button" onClick={() => setEditing(false)} className="btn-secondary">Cancel</button>
                 </form>
               )}
               <button type="button" onClick={() => act(() => disconnectClarity(siteId))} disabled={busy} className="inline-flex items-center gap-1 text-ink-muted hover:text-bad">

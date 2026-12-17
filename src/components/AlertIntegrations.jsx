@@ -25,7 +25,7 @@ const AlertIntegrations = () => {
       <div className="mt-1 flex gap-2">
         <input value={slack} onChange={(e) => setSlack(e.target.value)} placeholder={state.slack ? 'Connected (paste a new URL to replace)' : 'https://hooks.slack.com/services/…'} className="flex-1 min-w-0 rounded-xl border border-brand-100 px-3 py-2 text-sm" />
         <button type="button" disabled={busy || !slack} onClick={() => save({ slackWebhookUrl: slack })} className="btn-primary">Save</button>
-        {state.slack && <button type="button" disabled={busy} onClick={() => save({ slackWebhookUrl: null })} className="btn-ghost">Remove</button>}
+        {state.slack && <button type="button" disabled={busy} onClick={() => save({ slackWebhookUrl: null })} className="btn-secondary">Remove</button>}
       </div>
       <label className="block mt-3 text-[12px] font-bold text-ink-soft">Webhook URL (JSON POST, signed)</label>
       <div className="mt-1 flex gap-2">
@@ -34,7 +34,7 @@ const AlertIntegrations = () => {
       </div>
       {secret && <p className="mt-2 text-[12px] text-ink-soft break-all">Signing secret (shown once): <code className="font-mono text-ink">{secret}</code>. Verify <code>X-WebMonitor-Signature</code> = <code>sha256=HMAC(secret, timestamp + "." + body)</code>.</p>}
       <div className="mt-3 flex items-center gap-3">
-        <button type="button" disabled={busy || (!state.slack && !state.webhookUrl)} onClick={test} className="btn-ghost">Send test alert</button>
+        <button type="button" disabled={busy || (!state.slack && !state.webhookUrl)} onClick={test} className="btn-secondary">Send test alert</button>
         {msg && <span className="text-[12px] text-ink-muted">{msg}</span>}
       </div>
     </section>

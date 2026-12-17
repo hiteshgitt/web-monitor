@@ -97,6 +97,13 @@
       hover:bg-brand-50 hover:text-brand-700 active:scale-95;
 }
 
+/* Outlined companion to btn-primary, for buttons with a label (btn-ghost is a square icon button). */
+@utility btn-secondary {
+  @apply inline-flex items-center justify-center gap-2 px-4 h-10 rounded-xl text-[12px] font-bold uppercase tracking-[0.08em] whitespace-nowrap
+      text-brand-700 bg-white border border-brand-200 transition-all duration-200
+      hover:bg-brand-50 hover:border-brand-300 active:scale-[0.98] disabled:opacity-60 disabled:hover:bg-white;
+}
+
 @utility chip {
   @apply inline-flex items-center gap-1.5 px-3 py-1 rounded-lg text-sm font-bold;
 }

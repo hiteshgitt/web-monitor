@@ -663,7 +663,7 @@ const SiteReport = () => {
           <p className="text-sm text-ink-soft mt-2">{REPORT_UPGRADE.text}</p>
           <div className="mt-6 flex flex-wrap justify-center gap-2">
             <button type="button" onClick={() => setShowUpgrade(true)} className="btn-primary"><Sparkles size={15} /> Upgrade to Pro</button>
-            <Link to={`/app?site=${siteId}`} className="btn-ghost">Back to site</Link>
+            <Link to={`/app?site=${siteId}`} className="btn-secondary">Back to site</Link>
           </div>
         </div>
         <UpgradeModal isOpen={showUpgrade} onClose={() => setShowUpgrade(false)} feature={REPORT_UPGRADE} />
