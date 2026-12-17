@@ -25,8 +25,10 @@ const RULES = [
     /\b(exec|execSync|spawn|spawnSync|execFile|execFileSync|eval)\s*\(\s*[^;]{0,80}\b(req|request)\s*\.\s*(query|body|params|headers|cookies)\b/],
   ['node-webshell', 'critical', 'Known Node.js web-shell pattern',
     /require\s*\(\s*['"](child_process|node:child_process)['"]\s*\)\s*\.\s*(exec|execSync|spawn)\s*\(\s*[^;]{0,60}\b(req|request|searchParams|query)\b/],
-  ['cryptominer', 'high', 'Cryptocurrency miner code', /(coinhive\.min\.js|CoinHive\.Anonymous|cryptonight|stratum\+tcp:\/\/|xmrig)/i],
+  ['cryptominer', 'high', 'Cryptocurrency miner code', /(coin[h]ive\.min\.js|Coin[H]ive\.Anonymous|crypto[n]ight|stratum\+tcp:\/\/|xm[r]ig)/i],
 ];
+// The [x] classes keep this file's own text from matching its rules: Next.js bundles the scanner into
+// .next/server/chunks, where the SELF check below cannot recognise it. Regex literals survive minifying as written.
 // Rules checked on long (minified / built) lines too: precise enough not to hit normal bundles.
 const LONG_LINE_RULES = new Set(['js-injected-loader', 'cryptominer']);
 
