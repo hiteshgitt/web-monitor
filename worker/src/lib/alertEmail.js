@@ -4,11 +4,16 @@
 //   vulnerability   new critical/high known vulnerabilities (core, PHP/Node.js, plugins, themes, packages)
 //   suspicious_file new critical/high suspicious code from the file scan
 //   ruyashield      new critical findings from RuyaShield
-// The account owner receives them, unless they switched "Email critical security alerts" off (notify_prefs.emailSecurity).
+//   site_down       the site has been down for 30 minutes (every plan; alerts.js queues it)
+//   site_up         that site answers again (only after a site_down email went out)
+// The account owner receives them, unless they switched "Email critical security alerts" (notify_prefs.emailSecurity)
+// or "Email when a site is down" (notify_prefs.emailDowntime) off.
 import { emailConfigured, resendSend } from './reportEmail.js';
 import { newId, nowIso, parseJson } from './util.js';
 
 const SEND_PER_RUN = 3;
+export const DOWNTIME_KINDS = ['site_down', 'site_up'];
+const prefKey = (kind) => (DOWNTIME_KINDS.includes(kind) ? 'emailDowntime' : 'emailSecurity');
 const MAX_ATTEMPTS = 3;
 const MAX_AGE_MS = 3 * 24 * 3600e3;   // an alert that could not go out in 3 days is stale; the bell still has it
 const RANK = { critical: 4, high: 3, moderate: 2, medium: 2, low: 1, unknown: 0 };
@@ -72,18 +77,20 @@ export function ruyashieldEmail(alert, open, titles, at = new Date()) {
 // ---------- unsubscribe (HMAC of the user id) ----------
 
 const toHex = (buf) => [...new Uint8Array(buf)].map((b) => b.toString(16).padStart(2, '0')).join('');
-async function sig(env, userId) {
+// Security links sign the user id alone (links already sent keep working); downtime links sign "id:downtime".
+async function sig(env, userId, topic = 'security') {
   const key = await crypto.subtle.importKey('raw', new TextEncoder().encode(`alert-email:${env.JWT_SECRET}`), { name: 'HMAC', hash: 'SHA-256' }, false, ['sign']);
-  return toHex(await crypto.subtle.sign('HMAC', key, new TextEncoder().encode(String(userId)))).slice(0, 32);
+  const subject = topic === 'downtime' ? `${userId}:downtime` : String(userId);
+  return toHex(await crypto.subtle.sign('HMAC', key, new TextEncoder().encode(subject))).slice(0, 32);
 }
-const unsubscribeUrl = async (env, userId) => `${appUrl(env)}/api/alert-email/unsubscribe?u=${encodeURIComponent(userId)}&t=${await sig(env, userId)}`;
+const unsubscribeUrl = async (env, userId, topic = 'security') => `${appUrl(env)}/api/alert-email/unsubscribe?u=${encodeURIComponent(userId)}${topic === 'downtime' ? '&k=downtime' : ''}&t=${await sig(env, userId, topic)}`;
 
-/** Turns security emails off for the account; true when the link was valid. */
-export async function unsubscribeAlerts(env, userId, token) {
-  if (!userId || !token || token !== await sig(env, String(userId))) return false;
+/** Turns security (or, with topic 'downtime', site-down) emails off for the account; true when the link was valid. */
+export async function unsubscribeAlerts(env, userId, token, topic = 'security') {
+  if (!userId || !token || token !== await sig(env, String(userId), topic)) return false;
   const row = await env.DB.prepare('SELECT notify_prefs FROM users WHERE id = ?').bind(userId).first();
   if (!row) return true;
-  const prefs = { ...(parseJson(row.notify_prefs) || {}), emailSecurity: false };
+  const prefs = { ...(parseJson(row.notify_prefs) || {}), [topic === 'downtime' ? 'emailDowntime' : 'emailSecurity']: false };
   await env.DB.prepare('UPDATE users SET notify_prefs = ?, updated_at = ? WHERE id = ?').bind(JSON.stringify(prefs), nowIso(), userId).run();
   return true;
 }
@@ -308,29 +315,121 @@ export function renderAlertEmail({ kind, payload, user, site, siteLink, settings
   return { subject: copy.subject, html, text };
 }
 
+// ---------- site down / back up ----------
+
+const minutesBetween = (a, b) => Math.max(1, Math.round((Date.parse(b) - Date.parse(a)) / 60000));
+const duration = (min) => (min < 60 ? plural(min, 'minute') : `${Math.floor(min / 60)} h${min % 60 ? ` ${min % 60} min` : ''}`);
+
+/** {subject, html, text} for site_down / site_up. */
+export function renderDowntimeEmail({ kind, payload, user, site, siteLink, settingsLink, unsubscribeLink, appBase = 'https://webmonitor.ruyalab.com' }) {
+  const host = hostOf(site.url);
+  const down = kind === 'site_down';
+  const mins = minutesBetween(payload.since, payload.at);
+  const subject = down ? `${site.name} has been down for ${duration(mins)}` : `${site.name} is back up after ${duration(mins)}`;
+  const headline = down ? `${site.name} is down` : `${site.name} is back up`;
+  const intro = down
+    ? `<b>${esc(site.name)}</b> (${esc(host)}) has not been answering since ${esc(when(payload.since))}, ${esc(duration(mins))} so far. We check it every minute and only email when an outage lasts 30 minutes, so this is not a short restart or deploy.`
+    : `<b>${esc(site.name)}</b> (${esc(host)}) is answering again${payload.responseTime != null ? ` (in ${Math.round(payload.responseTime)} ms)` : ''}. It was down from ${esc(when(payload.since))} for about ${esc(duration(mins))}.`;
+  const accent = down ? ['#3a1030', '#a3243f', '#e5536a'] : ['#0f3a2c', '#1d7a55', '#3fbf8a'];
+  const detail = down ? `<tr><td style="padding:18px 28px 0">
+        <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="background:#f6f7fd;border:1px solid #e6eafb;border-radius:16px"><tr><td style="padding:16px 18px;${FONT}">
+          <div style="font-size:12px;font-weight:800;letter-spacing:2px;text-transform:uppercase;color:#5868cf;padding-bottom:8px">What we see</div>
+          <div style="font-size:14px;color:#1f2557;line-height:1.55">${esc(payload.reason || 'The site is not answering.')}</div>
+          ${payload.hint ? `<div style="font-size:13px;color:#4a5079;line-height:1.55;padding-top:8px"><b>What to do:</b> ${esc(payload.hint)}</div>` : ''}
+        </td></tr></table>
+      </td></tr>` : '';
+  const html = `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="color-scheme" content="light"><title>${esc(subject)}</title></head>
+<body style="margin:0;padding:0;background:#eef1fb">
+<div style="display:none;max-height:0;overflow:hidden;opacity:0">${esc(down ? `${host} has not answered for ${duration(mins)}.` : `${host} is answering again.`)}</div>
+<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="background:#eef1fb;background-image:linear-gradient(180deg,#0f1230 0%,#1b2050 260px,#eef1fb 260px,#eef1fb 100%)"><tr><td align="center" style="padding:28px 12px 36px">
+<table role="presentation" width="600" cellpadding="0" cellspacing="0" style="width:100%;max-width:600px">
+  <tr><td style="padding:0 6px 18px"><table role="presentation" width="100%" cellpadding="0" cellspacing="0"><tr>
+    <td><img src="${appBase}/icons/logo-mark-white.png" width="64" height="24" alt="Web Monitor" style="display:block;border:0;height:24px;width:auto"></td>
+    <td align="right" style="${FONT};font-size:11px;letter-spacing:2px;text-transform:uppercase;color:#aab7f0;font-weight:700">Uptime alert</td>
+  </tr></table></td></tr>
+  <tr><td style="border-radius:22px;background:${accent[1]};background-image:linear-gradient(135deg,${accent[0]} 0%,${accent[1]} 60%,${accent[2]} 100%)">
+    <table role="presentation" width="100%" cellpadding="0" cellspacing="0"><tr><td style="padding:28px 28px 26px;${FONT}">
+      <span style="display:inline-block;background:rgba(255,255,255,.18);color:#ffffff;border-radius:999px;padding:6px 12px;font-size:11px;font-weight:800;letter-spacing:1.5px;text-transform:uppercase">${down ? `&#9888; Down ${esc(duration(mins))}` : `&#10003; Recovered`}</span>
+      <div style="font-size:26px;line-height:1.2;font-weight:800;color:#ffffff;padding-top:14px">${esc(headline)}</div>
+      <div style="font-size:13px;color:#f1f3ff;padding-top:8px">${esc(host)} · ${esc(when(payload.at))}</div>
+    </td></tr></table>
+  </td></tr>
+  <tr><td style="padding-top:16px">
+    <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="background:#ffffff;border-radius:22px">
+      <tr><td style="padding:26px 28px 6px;${FONT};font-size:15px;color:#1f2557;line-height:1.6">Hi ${esc(firstName(user))},<br><br>${intro}</td></tr>
+      ${detail}
+      <tr><td align="center" style="padding:26px 28px 8px">
+        <table role="presentation" cellpadding="0" cellspacing="0"><tr><td align="center" style="border-radius:14px;background:#5868cf;background-image:linear-gradient(135deg,#4653ae,#8799e8)">
+          <a href="${esc(siteLink)}" style="display:inline-block;padding:16px 34px;${FONT};font-size:15px;font-weight:800;color:#ffffff;text-decoration:none;border-radius:14px">${down ? 'See the outage' : 'Open the site in Web Monitor'} &rarr;</a>
+        </td></tr></table>
+      </td></tr>
+      <tr><td style="padding:18px 28px 24px;${FONT};font-size:12px;color:#8a90b2;line-height:1.6">
+        ${down ? 'We email you again when it is back up. Every outage, short ones included, is listed in the site\'s downtime history.' : 'The outage is in the site\'s downtime history and in your monthly report.'}
+      </td></tr>
+    </table>
+  </td></tr>
+  <tr><td align="center" style="padding:22px 12px 0;${FONT};font-size:11px;color:#8a90b2;line-height:1.7">
+    <b style="color:#4a5079">Web Monitor</b> · uptime, speed and security for your sites · by Ruyalab<br>
+    You get this because you monitor ${esc(host)} with Web Monitor and site-down emails are on.<br>
+    <a href="${esc(settingsLink)}" style="color:#5868cf">Alert settings</a> &nbsp;·&nbsp; <a href="${esc(unsubscribeLink)}" style="color:#5868cf">Stop site-down emails</a>
+  </td></tr>
+</table>
+</td></tr></table>
+</body></html>`;
+  const text = [`Hi ${firstName(user)},`, '', intro.replace(/<[^>]+>/g, ''), '',
+    ...(down ? [`What we see: ${payload.reason || 'The site is not answering.'}`, ...(payload.hint ? [`What to do: ${payload.hint}`] : []), ''] : []),
+    `${down ? 'See the outage' : 'Open the site'}: ${siteLink}`, '', `Alert settings: ${settingsLink}`, `Stop site-down emails: ${unsubscribeLink}`].join('\n');
+  return { subject, html, text };
+}
+
 // ---------- sending ----------
 
-/** 15-minute job: sends up to `limit` queued alerts; returns how many went out. */
-export async function sendDueAlertEmails(env, at = new Date(), limit = SEND_PER_RUN) {
+/**
+ * Sends up to `limit` queued alerts (site-down first); returns how many went out. The 15-minute job sends every kind;
+ * the minute job passes `kinds` = DOWNTIME_KINDS so down and back-up emails do not wait for it.
+ */
+export async function sendDueAlertEmails(env, at = new Date(), limit = SEND_PER_RUN, { kinds = null } = {}) {
   if (!emailConfigured(env)) return { skipped: 'not-configured', sent: 0 };
+  if (limit <= 0) return { sent: 0 };
   const since = new Date(at.getTime() - MAX_AGE_MS).toISOString();
+  const kindFilter = kinds ? ` AND e.kind IN (${kinds.map(() => '?').join(', ')})` : '';
   const { results } = await env.DB.prepare(`SELECT e.*, u.email, u.name AS user_name, u.notify_prefs, u.status, w.name AS site_name, w.url AS site_url
     FROM alert_emails e JOIN users u ON u.id = e.user_id LEFT JOIN websites w ON w.id = e.website_id AND w.owner_id = e.user_id
-    WHERE e.sent_at IS NULL AND e.attempts < ? AND e.created_at >= ? ORDER BY e.created_at LIMIT ?`).bind(MAX_ATTEMPTS, since, limit).all();
+    WHERE e.sent_at IS NULL AND e.attempts < ? AND e.created_at >= ?${kindFilter}
+    ORDER BY CASE e.kind WHEN 'site_down' THEN 0 WHEN 'site_up' THEN 1 ELSE 2 END, e.created_at LIMIT ?`)
+    .bind(MAX_ATTEMPTS, since, ...(kinds || []), limit).all();
   let sent = 0; let skipped = 0; let failed = 0;
   for (const row of results) {
     const prefs = parseJson(row.notify_prefs) || {};
+    const payload = parseJson(row.payload) || {};
     const done = (note) => env.DB.prepare('UPDATE alert_emails SET sent_at = ?, last_error = ? WHERE id = ?').bind(at.toISOString(), note, row.id).run();
-    if (prefs.emailSecurity === false || row.status !== 'active' || !row.site_url || !row.email) {
-      await done(prefs.emailSecurity === false ? 'off' : 'skipped');
+    const off = prefs[prefKey(row.kind)] === false;
+    if (off || row.status !== 'active' || !row.site_url || !row.email) {
+      await done(off ? 'off' : 'skipped');
       skipped += 1;
       continue;
     }
+    // A down email still waiting when the site already recovered is dropped, and "back up" only follows a down
+    // email that went out for the same outage.
+    if (row.kind === 'site_down' || row.kind === 'site_up') {
+      const pair = row.kind === 'site_down'
+        ? await env.DB.prepare(`SELECT 1 AS x FROM alert_emails WHERE website_id = ? AND kind = 'site_up' AND created_at >= ? LIMIT 1`).bind(row.website_id, row.created_at).first()
+        : await env.DB.prepare(`SELECT 1 AS x FROM alert_emails WHERE website_id = ? AND kind = 'site_down' AND sent_at IS NOT NULL AND last_error IS NULL
+            AND created_at >= ? AND created_at <= ? LIMIT 1`).bind(row.website_id, payload.since || row.created_at, row.created_at).first();
+      if (row.kind === 'site_down' ? pair : !pair) {
+        await done(row.kind === 'site_down' ? 'recovered' : 'no-down-email');
+        skipped += 1;
+        continue;
+      }
+    }
     try {
-      const unsubscribeLink = await unsubscribeUrl(env, row.user_id);
-      const email = renderAlertEmail({ kind: row.kind, payload: parseJson(row.payload) || {}, user: { name: row.user_name },
+      const downtime = DOWNTIME_KINDS.includes(row.kind);
+      const unsubscribeLink = await unsubscribeUrl(env, row.user_id, downtime ? 'downtime' : 'security');
+      const render = downtime ? renderDowntimeEmail : renderAlertEmail;
+      const email = render({ kind: row.kind, payload, user: { name: row.user_name },
         site: { id: row.website_id, name: row.site_name, url: row.site_url },
-        siteLink: `${appUrl(env)}/app?site=${encodeURIComponent(row.website_id)}&alertType=${row.kind === 'vulnerability' ? 'vulnerability' : row.kind === 'suspicious_file' ? 'suspicious_file' : 'ruyashield_critical'}`,
+        siteLink: downtime ? `${appUrl(env)}/app?site=${encodeURIComponent(row.website_id)}`
+          : `${appUrl(env)}/app?site=${encodeURIComponent(row.website_id)}&alertType=${row.kind === 'vulnerability' ? 'vulnerability' : row.kind === 'suspicious_file' ? 'suspicious_file' : 'ruyashield_critical'}`,
         settingsLink: `${appUrl(env)}/app?alertSettings=1`, unsubscribeLink, appBase: appUrl(env) });
       await resendSend(env, { to: row.email, from: env.ALERT_EMAIL_FROM || env.REPORT_EMAIL_FROM, unsubscribeLink, ...email });
       await done(null);

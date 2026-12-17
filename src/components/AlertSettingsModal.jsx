@@ -141,6 +141,19 @@ const AlertSettingsModal = ({ onClose }) => {
                 <Switch checked={prefs.emailSecurity} onChange={(v) => setPref('emailSecurity', v)} disabled={!settings.emailConfigured} label="Email critical security alerts" />
               </section>
 
+              <section className="rounded-2xl border border-brand-100 p-4 flex items-center gap-3">
+                <span className="w-10 h-10 rounded-xl bg-bad-soft text-bad flex items-center justify-center shrink-0"><MailWarning size={18} /></span>
+                <div className="flex-1 min-w-0">
+                  <div className="font-bold text-ink text-sm">Email when a site is down</div>
+                  <div className="text-[12px] text-ink-muted">
+                    {settings.emailConfigured
+                      ? <>Only when a site has been down for 30 minutes, so a restart or deploy does not email you, and again when it is back. Sent to {settings.email || 'your account email'}.</>
+                      : 'Site-down emails are not available yet.'}
+                  </div>
+                </div>
+                <Switch checked={prefs.emailDowntime} onChange={(v) => setPref('emailDowntime', v)} disabled={!settings.emailConfigured} label="Email when a site is down" />
+              </section>
+
               <AlertIntegrations />
 
               <section>

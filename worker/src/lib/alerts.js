@@ -1,6 +1,11 @@
 // Customer alerts: turning check results into notifications (each problem announced once, plus its recovery),
 // and the per-customer choice of which alert types are pushed to their phone and browser.
 import { DOWN_STATUSES, newId, parseJson } from './util.js';
+import { alertEmailStatement } from './alertEmail.js';
+
+// A site down this long (every check failing) is emailed to its owner; shorter outages, such as a restart during
+// a deploy, only reach the bell, push and Slack.
+export const DOWN_EMAIL_AFTER_MS = 30 * 60 * 1000;
 
 // Alert types the customer can switch on/off for push. Every alert is still kept in the in-app history.
 export const ALERT_TYPES = [
@@ -35,7 +40,8 @@ export const categoryOf = (type) => CATEGORY[type] || type;
 export function notifyPrefs(user) {
   const stored = parseJson(user?.notify_prefs) || {};
   // emailSecurity: critical security alert emails (alertEmail.js), on unless switched off
-  const prefs = { push: stored.push !== false, emailSecurity: stored.emailSecurity !== false };
+  // emailDowntime: "site down for 30 minutes" and its "back up" email, on unless switched off
+  const prefs = { push: stored.push !== false, emailSecurity: stored.emailSecurity !== false, emailDowntime: stored.emailDowntime !== false };
   for (const { key } of [...ALERT_TYPES, ...ADMIN_ALERT_TYPES]) prefs[key] = stored[key] !== false;
   return prefs;
 }
@@ -68,10 +74,26 @@ export function alertStatements(db, site, result, at = new Date()) {
   const name = site.name;
 
   const isDown = DOWN_STATUSES.includes(result.status);
+  const emails = [];
+  // Outage start (first failed check) and whether it was emailed; both cleared when the site answers again.
+  if (isDown && !state.downSince) state.downSince = at.toISOString();
+  const why = result.error?.message || `The site reported "${result.status}".`;
+  if (isDown && !state.downEmailed && at.getTime() - Date.parse(state.downSince) >= DOWN_EMAIL_AFTER_MS) {
+    state.downEmailed = true;
+    emails.push({ userId: site.owner_id, websiteId: site.id, kind: 'site_down',
+      payload: { since: state.downSince, reason: why, hint: result.error?.hint || null, statusCode: result.statusCode ?? null, at: at.toISOString() } });
+  }
+  if (!isDown && state.downSince) {
+    if (state.downEmailed) {
+      emails.push({ userId: site.owner_id, websiteId: site.id, kind: 'site_up',
+        payload: { since: state.downSince, responseTime: result.responseTime ?? null, at: at.toISOString() } });
+    }
+    delete state.downSince;
+    delete state.downEmailed;
+  }
   if (isDown && DOWN_STATUSES.includes(site.status) && !state.down) {
     state.down = true;
     // A diagnosed cause leads, with what to do about it.
-    const why = result.error?.message || `The site reported "${result.status}".`;
     add('site_down', `${name} is down`, result.error?.hint ? `${why} What to do: ${result.error.hint}` : why);
   } else if (!isDown && state.down) {
     state.down = false;
@@ -147,6 +169,7 @@ export function alertStatements(db, site, result, at = new Date()) {
   }
 
   const statements = alerts.map((alert) => notificationStatement(db, alert, at));
+  for (const email of emails) statements.push(alertEmailStatement(db, email, at));
   if (JSON.stringify(state) !== JSON.stringify(before)) {
     statements.push(db.prepare('UPDATE websites SET alert_state = ? WHERE id = ?').bind(JSON.stringify(state), site.id));
   }

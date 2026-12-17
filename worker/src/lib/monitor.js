@@ -3,6 +3,7 @@ import { errorsSummaryFrom, hasNewErrors, syncErrorGroups } from './errorTrackin
 import { securitySummaryFrom, syncSecurityEvents } from './wpSecurity.js';
 import { backupFrom, backupStatements, cacheFrom } from './backups.js';
 import { filescanDue, syncFileScan } from './fileScan.js';
+import { DOWNTIME_KINDS, sendDueAlertEmails } from './alertEmail.js';
 import { fetchIntegration } from '../routes/advanced.js';
 import { alertStatements } from './alerts.js';
 import { deliverPendingPush } from './push.js';
@@ -580,6 +581,7 @@ export async function runMonitoringCycle(env, scheduledTime = Date.now()) {
   // every 6 hours after a complete one). Each call reads at most ~400 files / 3 seconds on the site.
   const scans = sites.filter((s) => filescanDue(s, at)).sort((a, b) => (a.filescan_at || '').localeCompare(b.filescan_at || ''))
     .slice(0, Math.max(0, Math.min(2, budget)));
+  budget -= scans.length;
   for (const site of scans) {
     try {
       const payload = await fetchIntegration(site, 'filescan');
@@ -601,9 +603,13 @@ export async function runMonitoringCycle(env, scheduledTime = Date.now()) {
   if (at.getUTCHours() === 0 && at.getUTCMinutes() === 5) {
     await purgeOldHistory(env, at);
   }
+  // Site-down and back-up emails go out within the minute, with what is left of the request budget (one each).
+  const downEmails = budget > 0
+    ? await sendDueAlertEmails(env, at, Math.min(2, budget), { kinds: DOWNTIME_KINDS }).catch((error) => ({ error: error.message }))
+    : null;
   const push = await deliverPendingPush(env, PUSH_REQUESTS, at).catch((error) => ({ pushError: error.message }));
   const hooks = await deliverWebhooks(env, WEBHOOK_REQUESTS, at).catch((error) => ({ hookError: error.message }));
-  return { checked: due.length, detailsRefreshed: detailIds.size, ...push, ...hooks };
+  return { checked: due.length, detailsRefreshed: detailIds.size, ...(downEmails?.sent ? { downEmails: downEmails.sent } : {}), ...push, ...hooks };
 }
 
 export async function purgeOldHistory(env, at = new Date()) {
