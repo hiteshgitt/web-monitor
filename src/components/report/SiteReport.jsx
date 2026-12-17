@@ -422,7 +422,7 @@ export const FullReport = ({ report, type = 'full' }) => {
           <ul className="space-y-2.5">
             {Object.entries(PART_LABELS).map(([k, label]) => {
               // Uptime with under an hour of checks: shown as measuring, left out of the score.
-              const [color, word] = k === 'uptime' && u.measuring && u.checks > 0 ? ['text-ink-muted', `Measuring, ${u.checks} min so far`] : tone(parts[k]);
+              const [color, word] = k === 'uptime' && u.measuring ? ['text-brand-600', `Measuring · ${u.checks}/60 checks`] : tone(parts[k]);
               return (
                 <li key={k} className="grid grid-cols-[1fr_auto] sm:grid-cols-[12rem_1fr_9rem] items-center gap-x-3 gap-y-1 text-sm">
                   <span className="text-ink-soft">{label}</span>
@@ -436,14 +436,14 @@ export const FullReport = ({ report, type = 'full' }) => {
           </ul>
         </div>
         <div className="grid grid-cols-2 lg:grid-cols-3 print:grid-cols-3 gap-3 mt-6">
-          <Stat label="Uptime" value={u.percent == null ? '—' : `${u.percent}%`} sub={u.measuring ? `Measuring: scored after 60 checks (${u.checks} so far)` : `${u.incidentCount} incident${u.incidentCount === 1 ? '' : 's'}`} />
+          <Stat label="Uptime" value={u.percent == null ? 'Measuring' : `${u.percent}%`} sub={u.measuring ? `Checked every minute · scored after 60 checks (${u.checks} so far)` : `${u.incidentCount} incident${u.incidentCount === 1 ? '' : 's'}`} />
           <Stat label="Downtime" value={fmtMinutes(u.downtimeMinutes)} />
           <Stat label="Avg response" value={u.avgResponseMs == null ? '—' : `${u.avgResponseMs} ms`} />
           <Stat label="Mobile speed" value={sp?.lab?.mobile?.score ?? '—'} sub="PageSpeed, out of 100" />
           <Stat label="SSL grade" value={pc?.sslGrade || '—'} sub={pc?.malware === 'flagged' ? 'Listed by Safe Browsing' : pc?.malware === 'clean' ? 'Safe Browsing: clean' : null} />
           <Stat label="Open findings" value={sec.open && sec.lastAssessment ? sec.openTotal : '—'} sub={sec.open && sec.lastAssessment ? `${sec.open.critical} critical · ${sec.open.high} high` : 'RuyaShield'} />
         </div>
-        <p className="text-xs text-ink-muted mt-5">Parts marked &quot;not measured&quot; have no data for this period and are left out of the score, never counted as a pass.</p>
+        <p className="text-xs text-ink-muted mt-5">Uptime is checked every minute and scored once it has 60 checks (an hour). Parts marked &quot;not measured&quot; have no data for this period and are left out of the score, never counted as a pass.</p>
       </Section>}
 
       {show('performance') && report.visitors?.days > 0 && (<Section title="Visitor experience" aside={`Microsoft Clarity, ${report.visitors.days} day${report.visitors.days === 1 ? '' : 's'} measured`}>
@@ -825,7 +825,7 @@ export const ReportHeader = ({ report, type = 'full' }) => {
                 <p className="text-sm text-white/75 mt-2 font-mono truncate">{report.site.url}</p>
                 <div className="flex flex-wrap gap-2 mt-5">
                   <span className="px-3 py-1.5 rounded-full bg-white/15 text-xs font-bold">{periodChip(report.period)}</span>
-                  <span className="px-3 py-1.5 rounded-full bg-white/15 text-xs font-bold">Uptime {u.percent == null ? '—' : `${u.percent}%`}</span>
+                  <span className="px-3 py-1.5 rounded-full bg-white/15 text-xs font-bold">Uptime {u.measuring ? `measuring (${u.checks}/60)` : u.percent == null ? '—' : `${u.percent}%`}</span>
                   <span className="px-3 py-1.5 rounded-full bg-white/15 text-xs font-bold">{u.incidentCount} incident{u.incidentCount === 1 ? '' : 's'}</span>
                   <span className="px-3 py-1.5 rounded-full bg-white/15 text-xs font-bold">{report.actionPlan.length} to fix</span>
                 </div>
