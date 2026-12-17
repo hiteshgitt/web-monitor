@@ -582,6 +582,16 @@ export function draftDetails(item) {
   return out;
 }
 
+/**
+ * An official php.net "security release" notice with a release time still ahead is announced to customers by
+ * itself, so affected owners hear before the release. Other feed posts stay drafts for an admin. Pure.
+ */
+export function autoAnnounce(advisory, at = new Date()) {
+  return advisory.status === 'draft' && advisory.component === 'php' && advisory.source === 'feed:php.net'
+    && /\bsecurity release/i.test(advisory.title || '') && !/\b(RC\s?\d*|alpha|beta)\b/i.test(advisory.title || '')
+    && Boolean(advisory.release_at) && Date.parse(advisory.release_at) > at.getTime();
+}
+
 /** Hourly: drafts for new security posts from the last two weeks, and one admin alert per new draft. */
 export async function draftFromFeeds(env, cachedReference, notifyAdmins, at = new Date()) {
   const since = at.getTime() - FEED_WINDOW_DAYS * 86400e3;
@@ -604,5 +614,13 @@ export async function draftFromFeeds(env, cachedReference, notifyAdmins, at = ne
       drafted += 1;
     }
   }
-  return { drafted };
+  // php.net security-release notices with a time ahead (new ones, or drafts an admin filled in) go to customers now;
+  // syncAdvisories, which runs next, tells the owners of affected sites.
+  let announced = 0;
+  const { results: drafts } = await env.DB.prepare(`SELECT * FROM advisories WHERE status = 'draft' AND component = 'php' AND source = 'feed:php.net'`).all();
+  for (const d of drafts.filter((x) => autoAnnounce(x, at))) {
+    await saveAdvisory(env, { status: 'announced' }, d.id, at);
+    announced += 1;
+  }
+  return { drafted, announced };
 }

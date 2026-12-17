@@ -133,3 +133,15 @@ test('radar drafts take the release time and severity from the php.net post', as
   assert.deepEqual(php, { releaseAt: '2026-12-17T14:00:00.000Z', severity: 'critical' });
   assert.deepEqual(draftDetails({ title: 'PHP 8.4.28 released', cves: ['CVE-2026-1'], body: 'security fixes' }), { releaseAt: null, severity: 'high' });
 });
+
+test('php.net security-release notices with a time ahead are announced by themselves; other posts stay drafts', async () => {
+  const { autoAnnounce } = await import('../src/lib/advisories.js');
+  const at = new Date('2026-12-17T11:00:00Z');
+  const base = { status: 'draft', component: 'php', source: 'feed:php.net', title: 'Upcoming Critical PHP Security Release', release_at: '2026-12-17T14:00:00.000Z' };
+  assert.equal(autoAnnounce(base, at), true);
+  assert.equal(autoAnnounce({ ...base, release_at: null }, at), false);
+  assert.equal(autoAnnounce({ ...base, release_at: '2026-12-17T10:00:00.000Z' }, at), false);
+  assert.equal(autoAnnounce({ ...base, title: 'Balcan PHP 2027' }, at), false);
+  assert.equal(autoAnnounce({ ...base, source: 'manual' }, at), false);
+  assert.equal(autoAnnounce({ ...base, status: 'announced' }, at), false);
+});
