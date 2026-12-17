@@ -141,7 +141,11 @@ const hours = (ms) => {
   const m = Math.max(1, Math.round(ms / 60000));
   return m < 120 ? `${m} min` : m < 48 * 60 ? `${Math.floor(m / 60)} h ${m % 60} min` : `${Math.round(m / 1440)} days`;
 };
-const releaseTime = (iso) => new Date(iso).toLocaleString('en-GB', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit', timeZone: 'UTC' }) + ' UTC';
+// A release day without a time (Node.js announces only the day) is stored at 00:00 UTC.
+export const isDateOnly = (iso) => /T00:00:00(\.000)?Z$/.test(String(iso || ''));
+const releaseTime = (iso) => (isDateOnly(iso)
+  ? `${new Date(iso).toLocaleDateString('en-GB', { weekday: 'short', day: 'numeric', month: 'short', timeZone: 'UTC' })} (time not given)`
+  : new Date(iso).toLocaleString('en-GB', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit', timeZone: 'UTC' }) + ' UTC');
 
 /**
  * Matches every live advisory (or just `onlyId`) against Pro sites and sends what is due: the mitigation for
@@ -266,7 +270,7 @@ function okReason(adv, ev, site) {
 const publicAdvisory = (a) => ({
   id: a.id, component: a.component, componentLabel: LABEL[a.component], title: a.title, severity: a.severity, cves: asList(a.cves, []),
   summary: a.summary, mitigation: a.mitigation, branches: asList(a.branches, ['*']), fixed: asObject(a.fixed), status: a.status,
-  releaseAt: a.release_at, releasedAt: a.released_at, publishedAt: a.published_at, url: a.url, hasExposureRule: Boolean(a.exposure),
+  releaseAt: a.release_at, releaseDateOnly: isDateOnly(a.release_at), releasedAt: a.released_at, publishedAt: a.published_at, url: a.url, hasExposureRule: Boolean(a.exposure),
 });
 
 /** The owner's fleet: every live advisory with each of their sites' state (Release Radar page). */
@@ -481,6 +485,12 @@ export async function detectReleases(env, cachedReference, at = new Date()) {
         branches: Object.keys(day.fixed), fixed: day.fixed, url: 'https://nodejs.org/en/blog/vulnerability',
       }, null, at);
       out.nodeAdded += 1;
+      // The announcement for that day is now covered by the released advisory (with each line's fix).
+      const dayMs = Date.parse(`${day.date}T00:00:00Z`);
+      const { results: ahead } = await env.DB.prepare(`SELECT id, release_at FROM advisories WHERE status = 'announced' AND component = 'node' AND source = 'feed:nodejs.org'`).all();
+      for (const a of ahead.filter((x) => x.release_at && Math.abs(Date.parse(x.release_at) - dayMs) <= 3 * 86400e3)) {
+        await saveAdvisory(env, { status: 'withdrawn' }, a.id, at);
+      }
     }
   }
 
@@ -584,6 +594,10 @@ export function draftDetails(item) {
     const t = Date.UTC(Number(when[3]), MONTHS.indexOf(when[2].toLowerCase()), Number(when[1]), Number(when[4]), Number(when[5]));
     if (!Number.isNaN(t)) out.releaseAt = new Date(t).toISOString();
   }
+  // Node.js: "Wednesday, December 9, 2026 Security Releases" gives the day only.
+  const day = !out.releaseAt && /security releases?/i.test(item.title || '')
+    && /(january|february|march|april|may|june|july|august|september|october|november|december)\s+(\d{1,2}),?\s+(\d{4})/i.exec(item.title);
+  if (day) out.releaseAt = new Date(Date.UTC(Number(day[3]), MONTHS.indexOf(day[1].toLowerCase()), Number(day[2]))).toISOString();
   return out;
 }
 
@@ -592,9 +606,13 @@ export function draftDetails(item) {
  * itself, so affected owners hear before the release. Other feed posts stay drafts for an admin. Pure.
  */
 export function autoAnnounce(advisory, at = new Date()) {
-  return advisory.status === 'draft' && advisory.component === 'php' && advisory.source === 'feed:php.net'
-    && /\bsecurity release/i.test(advisory.title || '') && !/\b(RC\s?\d*|alpha|beta)\b/i.test(advisory.title || '')
-    && Boolean(advisory.release_at) && Date.parse(advisory.release_at) > at.getTime();
+  if (advisory.status !== 'draft' || !advisory.release_at || !/\bsecurity release/i.test(advisory.title || '')) return false;
+  if (advisory.component === 'php' && advisory.source === 'feed:php.net') {
+    return !/\b(RC\s?\d*|alpha|beta)\b/i.test(advisory.title) && Date.parse(advisory.release_at) > at.getTime();
+  }
+  // Node.js gives the day only: announced until that day is over.
+  if (advisory.component === 'node' && advisory.source === 'feed:nodejs.org') return Date.parse(advisory.release_at) + 86400e3 > at.getTime();
+  return false;
 }
 
 /** Hourly: drafts for new security posts from the last two weeks, and one admin alert per new draft. */
@@ -610,7 +628,8 @@ export async function draftFromFeeds(env, cachedReference, notifyAdmins, at = ne
       const details = draftDetails(item);
       const a = await saveAdvisory(env, {
         component, status: 'draft', severity: details.severity, releaseAt: details.releaseAt, source: `feed:${source === 'php' ? 'php.net' : 'nodejs.org'}`, sourceRef: ref,
-        title: item.title || `${LABEL[component]} security post`, summary: item.body.slice(0, 2000), url: item.link, cves: item.cves,
+        title: item.title || `${LABEL[component]} security post`,
+        summary: (item.body || (details.releaseAt ? `${LABEL[component]} has announced security releases for ${releaseTime(details.releaseAt)}. The fixed versions for each line are published with the release.` : '')).slice(0, 2000), url: item.link, cves: item.cves,
       }, null, at);
       await notifyAdmins(env.DB, {
         type: 'radar_draft', title: `Release Radar draft: ${a.title}`,
@@ -622,7 +641,7 @@ export async function draftFromFeeds(env, cachedReference, notifyAdmins, at = ne
   // php.net security-release notices with a time ahead (new ones, or drafts an admin filled in) go to customers now;
   // syncAdvisories, which runs next, tells the owners of affected sites.
   let announced = 0;
-  const { results: drafts } = await env.DB.prepare(`SELECT * FROM advisories WHERE status = 'draft' AND component = 'php' AND source = 'feed:php.net'`).all();
+  const { results: drafts } = await env.DB.prepare(`SELECT * FROM advisories WHERE status = 'draft' AND source IN ('feed:php.net', 'feed:nodejs.org')`).all();
   for (const d of drafts.filter((x) => autoAnnounce(x, at))) {
     await saveAdvisory(env, { status: 'announced' }, d.id, at);
     announced += 1;

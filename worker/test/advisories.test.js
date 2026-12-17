@@ -145,3 +145,16 @@ test('php.net security-release notices with a time ahead are announced by themse
   assert.equal(autoAnnounce({ ...base, source: 'manual' }, at), false);
   assert.equal(autoAnnounce({ ...base, status: 'announced' }, at), false);
 });
+
+test('Node.js pre-announcements: the day from the title, announced until that day is over', async () => {
+  const { draftDetails, autoAnnounce, isDateOnly } = await import('../src/lib/advisories.js');
+  const d = draftDetails({ title: 'Wednesday, December 9, 2026 Security Releases', body: '', cves: [] });
+  assert.equal(d.releaseAt, '2026-12-09T00:00:00.000Z');
+  assert.equal(isDateOnly(d.releaseAt), true);
+  assert.equal(isDateOnly('2026-12-17T14:00:00.000Z'), false);
+  const node = { status: 'draft', component: 'node', source: 'feed:nodejs.org', title: 'Wednesday, December 9, 2026 Security Releases', release_at: d.releaseAt };
+  assert.equal(autoAnnounce(node, new Date('2026-12-02T12:00:00Z')), true);
+  assert.equal(autoAnnounce(node, new Date('2026-12-09T20:00:00Z')), true);
+  assert.equal(autoAnnounce(node, new Date('2026-12-10T01:00:00Z')), false);
+  assert.equal(autoAnnounce({ ...node, title: 'Node.js 24 is LTS' }, new Date('2026-12-02T12:00:00Z')), false);
+});

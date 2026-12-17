@@ -19,7 +19,12 @@ const STATE = {
 const utc = (iso) => `${new Date(iso).toUTCString().slice(5, 22)} UTC`;
 const local = (iso) => new Date(iso).toLocaleString(undefined, { weekday: 'short', day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' });
 // "in 2 h 40 min" until the announced release; after the time, the fix is due any moment.
-const countdown = (iso, now) => {
+const countdown = (iso, now, dateOnly = false) => {
+  if (dateOnly) {
+    // The day only (Node.js): count whole days in UTC.
+    const days = Math.round((Date.parse(iso) - Date.parse(new Date(now).toISOString().slice(0, 10))) / 86400e3);
+    return days > 1 ? `in ${days} days` : days === 1 ? 'Tomorrow' : days === 0 ? 'Today: time not given yet' : 'Due now: we update this when the fix is published';
+  }
   const m = Math.round((Date.parse(iso) - now) / 60000);
   if (m <= 0) return 'Due now: we update this when the fix is published';
   return `in ${m >= 1440 ? `${Math.floor(m / 1440)} d ${Math.floor((m % 1440) / 60)} h` : m >= 60 ? `${Math.floor(m / 60)} h ${m % 60} min` : `${m} min`}`;
@@ -30,7 +35,7 @@ const Upcoming = ({ items, now }) => (
   <aside className="space-y-4 lg:sticky lg:top-6 break-inside-avoid">
     <div className="flex items-center gap-2 text-[12px] font-extrabold uppercase tracking-widest text-ink-muted"><CalendarClock size={15} /> Upcoming security releases</div>
     {items.length === 0 && (
-      <div className="panel p-5 text-[13px] text-ink-soft">No security release is announced for PHP, Node.js, WordPress or Next.js right now. When one is, it shows here before the fix ships, with which of your sites it affects.</div>
+      <div className="panel p-5 text-[13px] text-ink-soft">No security release is announced right now. PHP (about a day ahead) and Node.js (about a week ahead) announce theirs here before the fix ships, with which of your sites they affect. WordPress and Next.js publish the fix and the news together, so theirs go straight to the list.</div>
     )}
     {items.map((a) => (
       <section key={a.id} className="panel overflow-hidden">
@@ -42,8 +47,10 @@ const Upcoming = ({ items, now }) => (
           <h2 className="mt-1.5 font-extrabold text-ink leading-snug">{a.title}</h2>
           {a.releaseAt && (
             <div className="mt-2.5 rounded-xl bg-white px-3 py-2.5 border border-brand-100">
-              <div className="text-[15px] font-extrabold text-brand-700 flex items-center gap-1.5"><Clock size={15} /> {countdown(a.releaseAt, now)}</div>
-              <div className="text-[12px] text-ink-muted mt-0.5">{local(a.releaseAt)} your time · {utc(a.releaseAt)}</div>
+              <div className="text-[15px] font-extrabold text-brand-700 flex items-center gap-1.5"><Clock size={15} /> {countdown(a.releaseAt, now, a.releaseDateOnly)}</div>
+              <div className="text-[12px] text-ink-muted mt-0.5">{a.releaseDateOnly
+                ? `${new Date(a.releaseAt).toLocaleDateString(undefined, { weekday: 'long', day: 'numeric', month: 'short', timeZone: 'UTC' })} · ${a.componentLabel} gives the day, not the time`
+                : `${local(a.releaseAt)} your time · ${utc(a.releaseAt)}`}</div>
             </div>
           )}
         </div>

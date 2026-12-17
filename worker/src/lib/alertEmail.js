@@ -400,6 +400,11 @@ export function advisoryEmail(owner, adv, phase, sites, at = new Date()) {
   };
 }
 
+// Node.js announces the day only (stored at 00:00 UTC).
+const releaseWhen = (iso) => (/T00:00:00(\.000)?Z$/.test(iso)
+  ? new Date(iso).toLocaleDateString('en-GB', { weekday: 'long', day: 'numeric', month: 'short', year: 'numeric', timeZone: 'UTC' })
+  : when(iso));
+
 /** {subject, html, text} for a Release Radar email. */
 export function renderAdvisoryEmail({ payload, user, radarLink, settingsLink, unsubscribeLink, appBase = 'https://webmonitor.ruyalab.com' }) {
   const ahead = payload.phase === 'announce';
@@ -408,11 +413,11 @@ export function renderAdvisoryEmail({ payload, user, radarLink, settingsLink, un
   const names = sites.length === 1 ? sites[0].name : `${sites.length} sites`;
   const crit = sev === 'critical' ? 'Critical: ' : '';
   const subject = ahead
-    ? `${crit}${payload.component} security release ${payload.releaseAt ? `on ${when(payload.releaseAt)}` : 'ahead'}, affects ${names}`
+    ? `${crit}${payload.component} security release ${payload.releaseAt ? `on ${releaseWhen(payload.releaseAt)}` : 'ahead'}, affects ${names}`
     : `${crit}${payload.component} security fix is out, upgrade ${names}`;
   const headline = ahead ? `${payload.component} security release ahead` : `${payload.component} security fix is out`;
   const intro = ahead
-    ? `The ${esc(payload.component)} team has announced a security release${payload.releaseAt ? ` for <b>${esc(when(payload.releaseAt))}</b>` : ''}, highest severity <b>${esc(sev)}</b>. ${sites.length === 1 ? 'Your site runs' : 'These sites of yours run'} an affected version. Plan the upgrade now so it goes in as soon as the fix is out; we email you again when it is.`
+    ? `The ${esc(payload.component)} team has announced a security release${payload.releaseAt ? ` for <b>${esc(releaseWhen(payload.releaseAt))}</b>` : ''}, highest severity <b>${esc(sev)}</b>. ${sites.length === 1 ? 'Your site runs' : 'These sites of yours run'} an affected version. Plan the upgrade now so it goes in as soon as the fix is out; we email you again when it is.`
     : `The ${esc(payload.component)} security fix is out${sev === 'critical' || sev === 'high' ? `, highest severity <b>${esc(sev)}</b>` : ''}. ${sites.length === 1 ? 'Your site runs' : 'These sites of yours run'} an affected version: upgrade to the version shown. We mark each site patched as soon as it reports the new version.`;
   const rows = sites.map((x) => `<tr><td style="padding:10px 0;border-top:1px solid #e6eafb;${FONT};font-size:14px;color:#1f2557"><b>${esc(x.name)}</b></td>
     <td align="right" style="padding:10px 0;border-top:1px solid #e6eafb;${MONO};font-size:13px;color:#4a5079;white-space:nowrap">${esc(payload.component)} ${esc(x.version)}${!ahead ? ` &rarr; <b style="color:#1d7a55">${esc(x.target || 'a supported branch')}</b>` : ''}</td></tr>`).join('');
