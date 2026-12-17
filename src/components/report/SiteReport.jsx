@@ -1,6 +1,6 @@
 import React, { useEffect, useState } from 'react';
 import { Link, useParams } from 'react-router';
-import { ArrowLeft, Download, ExternalLink, RefreshCw, ShieldCheck, Sparkles } from 'lucide-react';
+import { ArrowLeft, Download, ExternalLink, ShieldCheck, Sparkles } from 'lucide-react';
 import UpgradeModal from '../pro/UpgradeModal';
 import ReportSharePanel from './ReportSharePanel';
 import ReportEmailPanel from './ReportEmailPanel';
@@ -11,7 +11,7 @@ import LoginActivityView from '../security/LoginActivityView';
 import ControlsChecklist from './ControlsChecklist';
 import { REPORT_UPGRADE } from './reportUpgrade';
 import Logo from '../Logo';
-import { fetchSiteReport, runSiteCheck } from '../../services/report';
+import { fetchSiteReport } from '../../services/report';
 import { useAuth } from '../../contexts/AuthContext';
 
 const PERIODS = [1, 7, 30, 90];
@@ -643,9 +643,7 @@ const SiteReport = () => {
     query.addEventListener('change', update);
     return () => query.removeEventListener('change', update);
   }, []);
-  const [refreshCount, setRefreshCount] = useState(0);
-  const [refreshing, setRefreshing] = useState(false);
-  const key = `${siteId}:${days}:${refreshCount}`;
+  const key = `${siteId}:${days}`;
 
   useEffect(() => {
     if (!isPro) return undefined;
@@ -656,13 +654,6 @@ const SiteReport = () => {
     return () => { live = false; };
   }, [siteId, days, key, isPro]);
 
-  // Checks the site now (recorded like a scheduled check), then rebuilds the report from the latest data.
-  const refreshNow = async () => {
-    setRefreshing(true);
-    try { await runSiteCheck(siteId); } catch { /* the report still reloads with what is stored */ }
-    setRefreshing(false);
-    setRefreshCount((n) => n + 1);
-  };
 
   if (!isPro) {
     return (
@@ -692,10 +683,10 @@ const SiteReport = () => {
             className={`py-2 rounded-lg text-xs font-bold whitespace-nowrap transition-colors ${days === p ? 'bg-white text-brand-700 shadow-card' : 'text-ink-soft hover:text-ink'}`}>{p === 1 ? '24 h' : `${p} days`}</button>
         ))}
       </div>
-      <p className="text-[11px] text-ink-muted mt-2">Uptime and incidents cover the period. Speed, security and site health are always the latest scan.</p>
-      <button type="button" onClick={refreshNow} disabled={refreshing || loading} className="btn-ghost w-full justify-center mt-3">
-        <RefreshCw size={15} className={refreshing ? 'animate-spin' : ''} /> <span className="whitespace-nowrap">{refreshing ? 'Checking the site…' : 'Check now and refresh'}</span>
-      </button>
+      <p className="text-[11px] leading-relaxed text-ink-muted mt-2.5">
+        Uptime and incidents cover the period. Speed, security and site health are always the latest scan.
+        {report && !loading && <span className="block mt-1">Built {new Date(report.generatedAt).toLocaleTimeString(undefined, { hour: '2-digit', minute: '2-digit' })} from checks made every minute.</span>}
+      </p>
       <h2 className="text-[11px] font-extrabold uppercase tracking-widest text-ink-muted mt-4">Report type</h2>
       <select value={type} onChange={(e) => setType(e.target.value)} className="mt-2 w-full rounded-xl border border-brand-100 px-3 py-2 text-sm" aria-label="Report type">
         <option value="full">Full report</option>

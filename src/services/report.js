@@ -18,8 +18,6 @@ async function call(path, options = {}) {
   return data;
 }
 
-// "Run check": a real health check now, recorded like a scheduled one.
-export const runSiteCheck = (siteId) => call(`/websites/${siteId}/test`, { method: 'POST' });
 // Microsoft Clarity (Pro)
 export const fetchClarity = (siteId) => call(`/websites/${siteId}/clarity`);
 export const saveClarity = (siteId, body) => call(`/websites/${siteId}/clarity`, { method: 'PUT', body: JSON.stringify(body) });
