@@ -1,6 +1,6 @@
 import React, { useEffect, useState } from 'react';
 import { Link } from 'react-router';
-import { ArrowLeft, Radar, ShieldCheck, ShieldAlert, Clock, ExternalLink, Sparkles, Download } from 'lucide-react';
+import { ArrowLeft, Radar, ShieldCheck, ShieldAlert, Clock, ExternalLink, Sparkles, Download, CalendarClock } from 'lucide-react';
 import { API_BASE_URL } from '../../config/api';
 import { apiFetch } from '../../services/session';
 import { useAuth } from '../../contexts/AuthContext';
@@ -17,6 +17,62 @@ const STATE = {
   up_to_date: { label: 'Up to date', tone: 'bg-good-soft text-good', Icon: ShieldCheck },
 };
 const utc = (iso) => `${new Date(iso).toUTCString().slice(5, 22)} UTC`;
+const local = (iso) => new Date(iso).toLocaleString(undefined, { weekday: 'short', day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' });
+// "in 2 h 40 min" until the announced release; after the time, the fix is due any moment.
+const countdown = (iso, now) => {
+  const m = Math.round((Date.parse(iso) - now) / 60000);
+  if (m <= 0) return 'Due now: we update this when the fix is published';
+  return `in ${m >= 1440 ? `${Math.floor(m / 1440)} d ${Math.floor((m % 1440) / 60)} h` : m >= 60 ? `${Math.floor(m / 60)} h ${m % 60} min` : `${m} min`}`;
+};
+
+// Right column: announced releases whose fix is not out yet, with when, what is affected and what to do before.
+const Upcoming = ({ items, now }) => (
+  <aside className="space-y-4 lg:sticky lg:top-6 break-inside-avoid">
+    <div className="flex items-center gap-2 text-[12px] font-extrabold uppercase tracking-widest text-ink-muted"><CalendarClock size={15} /> Upcoming security releases</div>
+    {items.length === 0 && (
+      <div className="panel p-5 text-[13px] text-ink-soft">No security release is announced for PHP, Node.js, WordPress or Next.js right now. When one is, it shows here before the fix ships, with which of your sites it affects.</div>
+    )}
+    {items.map((a) => (
+      <section key={a.id} className="panel overflow-hidden">
+        <div className="p-4 bg-brand-50/60 border-b border-brand-100">
+          <div className="flex items-center gap-2 flex-wrap">
+            <span className={`px-2 py-0.5 rounded-md text-[10px] font-extrabold uppercase tracking-wider ${SEV[a.severity]}`}>{a.severity}</span>
+            <span className="text-[11px] font-bold uppercase tracking-wider text-ink-muted">{a.componentLabel}</span>
+          </div>
+          <h2 className="mt-1.5 font-extrabold text-ink leading-snug">{a.title}</h2>
+          {a.releaseAt && (
+            <div className="mt-2.5 rounded-xl bg-white px-3 py-2.5 border border-brand-100">
+              <div className="text-[15px] font-extrabold text-brand-700 flex items-center gap-1.5"><Clock size={15} /> {countdown(a.releaseAt, now)}</div>
+              <div className="text-[12px] text-ink-muted mt-0.5">{local(a.releaseAt)} your time · {utc(a.releaseAt)}</div>
+            </div>
+          )}
+        </div>
+        <div className="p-4 space-y-3 text-[13px]">
+          <div>
+            <div className="text-[11px] font-bold uppercase tracking-wider text-ink-muted mb-1.5">Your sites</div>
+            <ul className="space-y-1.5">
+              {a.sites.map((s) => {
+                const st = s.state === 'patched' ? STATE.up_to_date : STATE[s.state] || STATE.affected;
+                return (
+                  <li key={s.id} className="flex items-center justify-between gap-2">
+                    <span className="min-w-0"><b className="text-ink">{s.name}</b> <span className="text-ink-muted">{a.componentLabel} {s.version}</span></span>
+                    <span className={`shrink-0 inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[11px] font-bold ${st.tone}`}><st.Icon size={12} /> {s.state === 'affected' ? 'Affected' : st.label}</span>
+                  </li>
+                );
+              })}
+            </ul>
+          </div>
+          <div className="rounded-xl bg-warn-soft px-3 py-2.5 text-ink">
+            <span className="font-bold">Before the release: </span>
+            {a.mitigation || 'Plan a short upgrade window and make sure you have a fresh backup. The fixed versions are published with the release; we email each affected site\'s upgrade as soon as they are.'}
+          </div>
+          {a.summary && <p className="text-ink-soft leading-relaxed">{a.summary}</p>}
+          {a.url && <a href={a.url} target="_blank" rel="noreferrer" className="inline-flex items-center gap-1 font-bold text-brand-700">Official announcement <ExternalLink size={12} /></a>}
+        </div>
+      </section>
+    ))}
+  </aside>
+);
 
 const RADAR_UPGRADE = {
   title: 'Release Radar is part of Pro',
@@ -28,6 +84,11 @@ const ReleaseRadar = () => {
   const [data, setData] = useState(null);
   const [error, setError] = useState('');
   const [upgrade, setUpgrade] = useState(!isPro);
+  const [now, setNow] = useState(() => Date.now());
+  useEffect(() => {
+    const t = setInterval(() => setNow(Date.now()), 60000);
+    return () => clearInterval(t);
+  }, []);
 
   useEffect(() => {
     if (!isPro) return;
@@ -38,7 +99,10 @@ const ReleaseRadar = () => {
   }, [isPro]);
 
   const all = data || [];
-  const totals = all.reduce((t, a) => ({ affected: t.affected + a.counts.affected, patched: t.patched + a.counts.patched }), { affected: 0, patched: 0 });
+  // Upcoming (fix not out yet) go to the right; the main list is what has shipped: upgrade and patch status.
+  const upcoming = all.filter((a) => a.status === 'announced').sort((x, y) => Date.parse(x.releaseAt || 0) - Date.parse(y.releaseAt || 0));
+  const released = all.filter((a) => a.status !== 'announced');
+  const totals = released.reduce((t, a) => ({ affected: t.affected + a.counts.affected, patched: t.patched + a.counts.patched }), { affected: 0, patched: 0 });
 
   return (
     <div className="min-h-screen bg-canvas">
@@ -64,6 +128,7 @@ const ReleaseRadar = () => {
                 const hrs = all.flatMap((a) => a.sites.map((s) => s.hoursToPatch)).filter((h) => h != null).sort((x, y) => x - y);
                 return hrs.length ? <div className="rounded-2xl bg-white/15 px-4 py-3 text-center"><div className="text-2xl font-extrabold">{hrs[Math.floor((hrs.length - 1) / 2)]} h</div><div className="text-[11px] uppercase tracking-wider text-white/75">median to patch</div></div> : null;
               })()}
+              {upcoming.length > 0 && <div className="rounded-2xl bg-white/15 px-4 py-3 text-center"><div className="text-2xl font-extrabold">{upcoming.length}</div><div className="text-[11px] uppercase tracking-wider text-white/75">upcoming</div></div>}
               <div className="rounded-2xl bg-white/15 px-4 py-3 text-center"><div className="text-2xl font-extrabold">{totals.affected}</div><div className="text-[11px] uppercase tracking-wider text-white/75">need action</div></div>
               <div className="rounded-2xl bg-white/15 px-4 py-3 text-center"><div className="text-2xl font-extrabold">{totals.patched}</div><div className="text-[11px] uppercase tracking-wider text-white/75">patched</div></div>
             </div>
@@ -71,7 +136,9 @@ const ReleaseRadar = () => {
         </div>
       </header>
 
-      <main className="p-4 sm:p-6 lg:p-10 space-y-5 max-w-6xl">
+      <div className="p-4 sm:p-6 lg:p-10 grid gap-6 lg:grid-cols-[minmax(0,1fr)_24rem] items-start print:block">
+      {isPro && data && <div className="lg:order-last print:mb-5"><Upcoming items={upcoming} now={now} /></div>}
+      <main className="space-y-5 min-w-0">
         {!isPro && (
           <div className="panel p-6 flex flex-wrap items-center justify-between gap-4">
             <p className="text-ink-soft max-w-xl">{RADAR_UPGRADE.text}</p>
@@ -80,6 +147,9 @@ const ReleaseRadar = () => {
         )}
         {error && <div className="text-sm font-semibold text-bad bg-bad-soft rounded-xl px-4 py-3">{error}</div>}
         {isPro && !data && !error && <p className="text-ink-muted">Loading…</p>}
+        {data && all.length > 0 && released.length === 0 && (
+          <div className="panel p-6 text-[14px] text-ink-soft"><b className="text-ink">Nothing to patch right now.</b> Released fixes that affect your sites appear here with the exact upgrade for each site, and stay until every site is patched.</div>
+        )}
         {data && all.length === 0 && (
           <div className="panel p-8 text-center">
             <ShieldCheck size={36} className="mx-auto text-good" />
@@ -88,7 +158,7 @@ const ReleaseRadar = () => {
           </div>
         )}
 
-        {all.map((a) => (
+        {released.map((a) => (
           <section key={a.id} className="panel overflow-hidden break-inside-avoid">
             <div className="p-5 border-b border-brand-100">
               <div className="flex items-center gap-2 flex-wrap">
@@ -128,6 +198,7 @@ const ReleaseRadar = () => {
           </section>
         ))}
       </main>
+      </div>
       <UpgradeModal isOpen={upgrade && !isPro} onClose={() => setUpgrade(false)} feature={RADAR_UPGRADE} />
     </div>
   );
