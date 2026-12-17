@@ -126,3 +126,10 @@ test('Next.js: OSV advisories within two days are one release with fixes per maj
   assert.deepEqual(b.cves, ['CVE-2026-119346', 'CVE-2026-119348']);
   assert.deepEqual(b.refs, ['nextjs-security-2026-11-19', 'nextjs-security-2026-11-20']);
 });
+
+test('radar drafts take the release time and severity from the php.net post', async () => {
+  const { draftDetails } = await import('../src/lib/advisories.js');
+  const php = draftDetails({ title: 'Upcoming Critical PHP Security Release', cves: [], body: 'The PHP security team announces upcoming security releases scheduled for Thursday, 17 December 2026, between 14:00 and 14:30 UTC. These releases address vulnerabilities affecting all supported PHP versions. The highest severity is CRITICAL . The issues rated CRITICAL require non-default configuration.' });
+  assert.deepEqual(php, { releaseAt: '2026-12-17T14:00:00.000Z', severity: 'critical' });
+  assert.deepEqual(draftDetails({ title: 'PHP 8.4.28 released', cves: ['CVE-2026-1'], body: 'security fixes' }), { releaseAt: null, severity: 'high' });
+});

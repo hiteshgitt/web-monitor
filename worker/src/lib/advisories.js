@@ -562,6 +562,26 @@ export function parseSecurityFeed(xml, source) {
   return items;
 }
 
+const MONTHS = ['january', 'february', 'march', 'april', 'may', 'june', 'july', 'august', 'september', 'october', 'november', 'december'];
+
+/**
+ * What a draft can take from the post itself, so announcing is one click: the release time ("scheduled for
+ * Thursday, 17 December 2026, between 14:00 and 14:30 UTC" → the start of that window) and the highest severity
+ * ("The highest severity is CRITICAL"). Anything not found stays empty for the admin. Pure.
+ */
+export function draftDetails(item) {
+  const text = `${item.title} ${item.body}`;
+  const out = { releaseAt: null, severity: item.cves?.length ? 'high' : 'moderate' };
+  const sev = /highest severity (?:is|will be|rating is)\s*:?\s*(critical|high|moderate|medium|low)\b/i.exec(text);
+  if (sev) out.severity = sev[1].toLowerCase() === 'medium' ? 'moderate' : sev[1].toLowerCase();
+  const when = /(\d{1,2})(?:st|nd|rd|th)?\s+(january|february|march|april|may|june|july|august|september|october|november|december),?\s+(\d{4})[^.]{0,40}?(?:between|at|from)\s+(\d{1,2}):(\d{2})\s*(?:and\s+\d{1,2}:\d{2}\s*)?UTC/i.exec(text);
+  if (when) {
+    const t = Date.UTC(Number(when[3]), MONTHS.indexOf(when[2].toLowerCase()), Number(when[1]), Number(when[4]), Number(when[5]));
+    if (!Number.isNaN(t)) out.releaseAt = new Date(t).toISOString();
+  }
+  return out;
+}
+
 /** Hourly: drafts for new security posts from the last two weeks, and one admin alert per new draft. */
 export async function draftFromFeeds(env, cachedReference, notifyAdmins, at = new Date()) {
   const since = at.getTime() - FEED_WINDOW_DAYS * 86400e3;
@@ -572,13 +592,14 @@ export async function draftFromFeeds(env, cachedReference, notifyAdmins, at = ne
       const ref = `feed:${item.link}`.slice(0, 300);
       const exists = await env.DB.prepare('SELECT 1 FROM advisories WHERE source_ref = ?').bind(ref).first();
       if (exists) continue;
+      const details = draftDetails(item);
       const a = await saveAdvisory(env, {
-        component, status: 'draft', severity: item.cves.length ? 'high' : 'moderate', source: `feed:${source === 'php' ? 'php.net' : 'nodejs.org'}`, sourceRef: ref,
+        component, status: 'draft', severity: details.severity, releaseAt: details.releaseAt, source: `feed:${source === 'php' ? 'php.net' : 'nodejs.org'}`, sourceRef: ref,
         title: item.title || `${LABEL[component]} security post`, summary: item.body.slice(0, 2000), url: item.link, cves: item.cves,
       }, null, at);
       await notifyAdmins(env.DB, {
         type: 'radar_draft', title: `Release Radar draft: ${a.title}`,
-        body: `${LABEL[component]} posted a security item on ${item.publishedAt.slice(0, 10)}. Review it in Release Radar: set the affected branches, release time and mitigation, then announce.`,
+        body: `${LABEL[component]} posted a security item on ${item.publishedAt.slice(0, 10)}${details.releaseAt ? `: release ${releaseTime(details.releaseAt)}, highest severity ${details.severity}` : ''}. Review it in Release Radar and announce it so affected customers are told before the release.`,
       }).catch(() => {});
       drafted += 1;
     }
