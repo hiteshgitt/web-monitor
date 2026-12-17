@@ -1,7 +1,7 @@
 // Site health report: uptime and speed from Web Monitor, the public security check, and RuyaShield findings,
 // for one site over a period. One score summarises the parts that have data; parts without data are listed as
 // "not measured" and left out of the score instead of counting as a pass.
-import { dayKey, daysAgo, parseJson } from './util.js';
+import { UP_STATUSES, dayKey, daysAgo, hourKey, parseJson } from './util.js';
 import { readSecurityScan } from './securityScan.js';
 import { readVitals } from './webVitals.js';
 import { ruyashieldForSite } from './ruyashield.js';
@@ -11,7 +11,24 @@ import { brandFor } from './branding.js';
 import { readAccessibility } from './accessibility.js';
 import { securityActivity } from './wpSecurity.js';
 
-export const REPORT_PERIODS = [7, 30, 90];
+// 1 = the last 24 hours, read from the per-minute checks (hour by hour) instead of the daily totals.
+export const REPORT_PERIODS = [1, 7, 30, 90];
+
+// Per-hour buckets {day, total, up, response_sum} for the last 24 hours, from the stored minute checks.
+async function hourRows(env, siteId, from) {
+  const { results } = await env.DB.prepare('SELECT hour, checks FROM check_hours WHERE website_id = ? AND hour >= ? ORDER BY hour')
+    .bind(siteId, hourKey(from)).all();
+  const since = Math.floor(from.getTime() / 1000);
+  return results.map((row) => {
+    const bucket = { day: `${row.hour.slice(0, 10)} ${row.hour.slice(11, 13)}:00 UTC`, total: 0, up: 0, response_sum: 0 };
+    for (const c of parseJson(row.checks) || []) {
+      if (c[0] < since) continue;
+      bucket.total += 1;
+      if (UP_STATUSES.includes(c[1])) { bucket.up += 1; bucket.response_sum += c[2] || 0; }
+    }
+    return bucket;
+  }).filter((b) => b.total);
+}
 const MAX_INCIDENTS = 10;
 const MAX_INCIDENT_LIST = 50;
 const MAX_ITEMS = 15;
@@ -238,8 +255,9 @@ export function vulnerabilityAssessment({ patching, security, publicChecks, site
 export async function buildReport(env, userId, site, days, now = new Date()) {
   const from = daysAgo(days, now);
   const [dayRows, incidentRows, scan, vitals, ruyashield, patching] = await Promise.all([
-    env.DB.prepare('SELECT day, total, up, response_sum FROM check_days WHERE website_id = ? AND day >= ? ORDER BY day')
-      .bind(site.id, dayKey(from)).all().then((r) => r.results),
+    days === 1 ? hourRows(env, site.id, from)
+      : env.DB.prepare('SELECT day, total, up, response_sum FROM check_days WHERE website_id = ? AND day >= ? ORDER BY day')
+        .bind(site.id, dayKey(from)).all().then((r) => r.results),
     env.DB.prepare(`SELECT started_at, ended_at, status, message, cause, component, hint FROM incidents
       WHERE website_id = ? AND (ended_at IS NULL OR ended_at >= ?) AND started_at <= ? ORDER BY started_at DESC`)
       .bind(site.id, from.toISOString(), now.toISOString()).all().then((r) => r.results),

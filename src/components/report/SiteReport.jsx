@@ -1,6 +1,6 @@
 import React, { useEffect, useState } from 'react';
 import { Link, useParams } from 'react-router';
-import { ArrowLeft, Download, ExternalLink, ShieldCheck, Sparkles } from 'lucide-react';
+import { ArrowLeft, Download, ExternalLink, RefreshCw, ShieldCheck, Sparkles } from 'lucide-react';
 import UpgradeModal from '../pro/UpgradeModal';
 import ReportSharePanel from './ReportSharePanel';
 import ReportEmailPanel from './ReportEmailPanel';
@@ -11,10 +11,12 @@ import LoginActivityView from '../security/LoginActivityView';
 import ControlsChecklist from './ControlsChecklist';
 import { REPORT_UPGRADE } from './reportUpgrade';
 import Logo from '../Logo';
-import { fetchSiteReport } from '../../services/report';
+import { fetchSiteReport, runSiteCheck } from '../../services/report';
 import { useAuth } from '../../contexts/AuthContext';
 
-const PERIODS = [7, 30, 90];
+const PERIODS = [1, 7, 30, 90];
+// 1 = the last 24 hours (hour by hour): the latest picture, without older outages pulling the score down.
+const periodLabel = (days) => (days === 1 ? 'last 24 hours' : `${days} days`);
 
 const PART_LABELS = {
   uptime: 'Uptime',
@@ -510,7 +512,7 @@ export const FullReport = ({ report, type = 'full' }) => {
       {show('security') && <PatchingSection patching={report.patching} />}
 
       {show('security') && report.loginActivity && (report.loginActivity.failed > 0 || report.loginActivity.logins > 0 || report.loginActivity.changes.length > 0) && (
-        <Section title="Logins and admin activity" aside={`Last ${report.loginActivity.days} days`}>
+        <Section title="Logins and admin activity" aside={report.loginActivity.days === 1 ? 'Last 24 hours' : `Last ${report.loginActivity.days} days`}>
           <LoginActivityView data={report.loginActivity} />
         </Section>
       )}
@@ -626,7 +628,9 @@ const SiteReport = () => {
     query.addEventListener('change', update);
     return () => query.removeEventListener('change', update);
   }, []);
-  const key = `${siteId}:${days}`;
+  const [refreshCount, setRefreshCount] = useState(0);
+  const [refreshing, setRefreshing] = useState(false);
+  const key = `${siteId}:${days}:${refreshCount}`;
 
   useEffect(() => {
     if (!isPro) return undefined;
@@ -636,6 +640,14 @@ const SiteReport = () => {
       .catch((err) => live && setResult({ key, report: null, error: err.message }));
     return () => { live = false; };
   }, [siteId, days, key, isPro]);
+
+  // Checks the site now (recorded like a scheduled check), then rebuilds the report from the latest data.
+  const refreshNow = async () => {
+    setRefreshing(true);
+    try { await runSiteCheck(siteId); } catch { /* the report still reloads with what is stored */ }
+    setRefreshing(false);
+    setRefreshCount((n) => n + 1);
+  };
 
   if (!isPro) {
     return (
@@ -659,12 +671,16 @@ const SiteReport = () => {
   const periodCard = (
     <section className="bg-white rounded-3xl border border-brand-100 p-5 shadow-card">
       <h2 className="text-[11px] font-extrabold uppercase tracking-widest text-ink-muted">Report period</h2>
-      <div className="mt-3 grid grid-cols-3 rounded-xl bg-canvas p-1" role="group" aria-label="Report period">
+      <div className="mt-3 grid grid-cols-4 rounded-xl bg-canvas p-1" role="group" aria-label="Report period">
         {PERIODS.map((p) => (
           <button key={p} type="button" onClick={() => setDays(p)} aria-pressed={days === p}
-            className={`py-2 rounded-lg text-xs font-bold whitespace-nowrap transition-colors ${days === p ? 'bg-white text-brand-700 shadow-card' : 'text-ink-soft hover:text-ink'}`}>{p} days</button>
+            className={`py-2 rounded-lg text-xs font-bold whitespace-nowrap transition-colors ${days === p ? 'bg-white text-brand-700 shadow-card' : 'text-ink-soft hover:text-ink'}`}>{p === 1 ? '24 h' : `${p} days`}</button>
         ))}
       </div>
+      <p className="text-[11px] text-ink-muted mt-2">Uptime and incidents cover the period. Speed, security and site health are always the latest scan.</p>
+      <button type="button" onClick={refreshNow} disabled={refreshing || loading} className="btn-ghost w-full justify-center mt-3">
+        <RefreshCw size={15} className={refreshing ? 'animate-spin' : ''} /> <span className="whitespace-nowrap">{refreshing ? 'Checking the site…' : 'Check now and refresh'}</span>
+      </button>
       <h2 className="text-[11px] font-extrabold uppercase tracking-widest text-ink-muted mt-4">Report type</h2>
       <select value={type} onChange={(e) => setType(e.target.value)} className="mt-2 w-full rounded-xl border border-brand-100 px-3 py-2 text-sm" aria-label="Report type">
         <option value="full">Full report</option>
@@ -787,7 +803,7 @@ export const ReportHeader = ({ report, type = 'full' }) => {
         <h1 className="text-3xl font-extrabold text-ink mt-3">{report?.site.name}</h1>
         {report && (
           <p className="text-sm text-ink-muted mt-1">
-            <span className="font-mono">{report.site.url}</span> · {fmtDate(report.period.from)} – {fmtDate(report.period.to)} ({report.period.days} days) · prepared {fmtDate(report.generatedAt)}
+            <span className="font-mono">{report.site.url}</span> · {fmtDate(report.period.from)} – {fmtDate(report.period.to)} ({periodLabel(report.period.days)}) · prepared {fmtDate(report.generatedAt)}
           </p>
         )}
       </header>

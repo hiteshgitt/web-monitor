@@ -18,6 +18,8 @@ async function call(path, options = {}) {
   return data;
 }
 
+// "Run check": a real health check now, recorded like a scheduled one.
+export const runSiteCheck = (siteId) => call(`/websites/${siteId}/test`, { method: 'POST' });
 export const listReportShares = (siteId) => call(`/websites/${siteId}/report/shares`);
 export const createReportShare = (siteId, body) => call(`/websites/${siteId}/report/shares`, { method: 'POST', body: JSON.stringify(body) });
 export const revokeReportShare = (siteId, shareId) => call(`/websites/${siteId}/report/shares/${shareId}`, { method: 'DELETE' });
