@@ -283,6 +283,10 @@ async function checkApiIntegration(site, frameworkName, withDetails = false) {
   } catch (error) {
     return networkFailure(error);
   }
+  // The integration is installed but the running server has no key: say so, not "overloaded".
+  if (health.status === 503 && health.body.includes('WEBMONITOR_API_KEY is not set')) {
+    return { status: 'error', statusCode: 503, error: { message: 'The site has no WEBMONITOR_API_KEY. Add it to the server or hosting environment (the same value as .env.local), then restart or redeploy the site.', code: 'API_KEY_NOT_SET' } };
+  }
   // A server error page is the site failing, not a missing integration: diagnose it first.
   if (health.status >= 500 || health.status === 429) {
     const why = await diagnoseFailure(site, health);

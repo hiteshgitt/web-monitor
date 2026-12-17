@@ -1,5 +1,5 @@
-import React, { useEffect, useState } from 'react';
-import { Gauge } from 'lucide-react';
+import React, { useEffect, useRef, useState } from 'react';
+import { Gauge, RefreshCw } from 'lucide-react';
 import { API_BASE_URL } from '../../config/api';
 import { apiFetch } from '../../services/session';
 
@@ -45,6 +45,31 @@ const WebVitalsPanel = ({ siteId }) => {
   const [strategy, setStrategy] = useState('mobile');
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
+  const [running, setRunning] = useState(false);
+  const [elapsed, setElapsed] = useState(0);
+  const timer = useRef(null);
+  const autoRan = useRef('');
+
+  // Runs PageSpeed (mobile + desktop) and Chrome field data now; the server reuses a scan from the last hour.
+  const run = async () => {
+    setRunning(true);
+    setError('');
+    setElapsed(0);
+    const start = Date.now();
+    clearInterval(timer.current);
+    timer.current = setInterval(() => setElapsed(Math.round((Date.now() - start) / 1000)), 1000);
+    try {
+      const response = await apiFetch(`${API_BASE_URL}/advanced/vitals/${siteId}/refresh`, { method: 'POST' });
+      const data = await response.json().catch(() => ({}));
+      if (!response.ok) throw new Error(data.error || 'PageSpeed could not run.');
+      setReport(data);
+    } catch (err) {
+      setError(err.message);
+    } finally {
+      clearInterval(timer.current);
+      setRunning(false);
+    }
+  };
 
   const load = async () => {
     setLoading(true);
@@ -54,6 +79,11 @@ const WebVitalsPanel = ({ siteId }) => {
       const data = await response.json().catch(() => ({}));
       if (!response.ok) throw new Error(data.error || 'PageSpeed could not be loaded.');
       setReport(data);
+      // A site that was never scanned (just added) gets its first scan now instead of waiting for the schedule.
+      if (data.configured !== false && !data.lab && !data.checkedAt && autoRan.current !== siteId) {
+        autoRan.current = siteId;
+        run();
+      }
     } catch (err) {
       setError(err.message);
     } finally {
@@ -64,6 +94,7 @@ const WebVitalsPanel = ({ siteId }) => {
   useEffect(() => {
     load();
   }, [siteId]);
+  useEffect(() => () => clearInterval(timer.current), []);
 
   const lab = strategy === 'desktop' ? report?.lab?.desktop : report?.lab?.mobile;
   const field = strategy === 'desktop' ? report?.field?.desktop : report?.field?.phone;
@@ -81,10 +112,16 @@ const WebVitalsPanel = ({ siteId }) => {
           <div>
             <h3 className="text-sm font-extrabold text-ink uppercase tracking-widest">PageSpeed & Core Web Vitals</h3>
             <p className="text-xs text-ink-muted mt-0.5">
-              {checked ? `Scanned ${checked}. The next scan is about a week later.` : 'Scanned automatically once a week. No Google connection.'}
+              {checked ? `Scanned ${checked}. Scanned again weekly, or press Run now.` : 'Scanned automatically once a week, or press Run now. No Google connection.'}
             </p>
           </div>
         </div>
+        <div className="flex items-center gap-2">
+        {report?.configured !== false && (
+          <button type="button" onClick={run} disabled={running} className="btn-primary">
+            <RefreshCw size={15} className={running ? 'animate-spin' : ''} /> {running ? `Running… ${elapsed}s` : 'Run now'}
+          </button>
+        )}
         <div className="flex rounded-xl bg-brand-50 p-1">
           {['mobile', 'desktop'].map((item) => (
             <button
@@ -97,6 +134,7 @@ const WebVitalsPanel = ({ siteId }) => {
             </button>
           ))}
         </div>
+        </div>
       </div>
 
       <div className="p-6 space-y-4">
@@ -106,10 +144,12 @@ const WebVitalsPanel = ({ siteId }) => {
         )}
         {loading && !hasLab && <p className="text-sm text-ink-muted">Loading the saved scan…</p>}
         {!loading && report?.configured !== false && !report?.lab && (
-          <p className="text-sm text-ink-muted">The weekly scan has not reached this site yet. The result shows up here on its own.</p>
+          <p className="text-sm text-ink-muted">{running
+            ? 'Running PageSpeed for mobile and desktop. This usually takes 20–60 seconds.'
+            : 'Not scanned yet. Press Run now, or the weekly scan fills this in.'}</p>
         )}
         {checked && hasLab && (
-          <p className="text-xs text-ink-muted -mt-1">Showing the saved scan until the next weekly refresh.</p>
+          <p className="text-xs text-ink-muted -mt-1">{running ? 'Running a new scan…' : 'Showing the saved scan. Press Run now for a fresh one (at most once an hour).'}</p>
         )}
 
         {hasLab && (

@@ -12,7 +12,6 @@ const AccessibilityPanel = ({ siteId }) => {
   const [elapsed, setElapsed] = useState(0);
   const [done, setDone] = useState('');
   const timer = useRef(null);
-  useEffect(() => { fetchAccessibility(siteId).then(setData).catch((e) => setError(e.message)); }, [siteId]);
   useEffect(() => () => clearInterval(timer.current), []);
   const scan = async () => {
     setBusy(true); setScanning(true); setError(''); setDone(''); setElapsed(0);
@@ -24,6 +23,17 @@ const AccessibilityPanel = ({ siteId }) => {
       setDone(`Scan finished: score ${next.score} / 100 on ${next.pages} page${next.pages === 1 ? '' : 's'}.`);
     } catch (e) { setError(e.message); } finally { clearInterval(timer.current); setBusy(false); setScanning(false); }
   };
+  const autoRan = useRef('');
+  useEffect(() => {
+    fetchAccessibility(siteId).then((next) => {
+      setData(next);
+      // A site that was never scanned (just added) gets its first scan now instead of waiting for the schedule.
+      if (next && next.score == null && !next.checkedAt && autoRan.current !== siteId) {
+        autoRan.current = siteId;
+        scan();
+      }
+    }).catch((e) => setError(e.message));
+  }, [siteId]);
   const last = data?.checkedAt ? new Date(data.checkedAt).toLocaleString(undefined, { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' }) : null;
   return (
     <div className="bg-white rounded-2xl shadow-card border border-brand-100 overflow-hidden">
