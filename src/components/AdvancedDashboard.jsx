@@ -21,6 +21,7 @@ import useMonitoringHistory from '../hooks/useMonitoringHistory';
 import GoogleAnalyticsPanel from './shell/GoogleAnalyticsPanel';
 import SearchConsolePanel from './shell/SearchConsolePanel';
 import WebVitalsPanel from './shell/WebVitalsPanel';
+import ClarityPanel from './shell/ClarityPanel';
 import SecurityScanPanel from './shell/SecurityScanPanel';
 import VulnerabilitiesPanel from './security/VulnerabilitiesPanel';
 import ErrorsPanel from './errors/ErrorsPanel';
@@ -1336,6 +1337,7 @@ const AdvancedDashboard = ({ selectedWebsite }) => {
         {activeTab === 'performance' && (
           <div className="space-y-4">
             <WebVitalsPanel siteId={selectedWebsite._id} />
+            <ClarityPanel siteId={selectedWebsite._id} />
             {/* Performance Metrics - Modern Grid */}
             <div className="grid grid-cols-2 md:grid-cols-4 gap-4">
               {[

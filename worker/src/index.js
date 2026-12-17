@@ -13,6 +13,7 @@ import { runMonitoringCycle } from './lib/monitor.js';
 import { scanDueSecurity } from './lib/securityScan.js';
 import { scanDueAccessibility } from './lib/accessibility.js';
 import { scanDueVitals } from './lib/webVitals.js';
+import { syncDueClarity } from './lib/clarity.js';
 import { refreshRuyaShieldAlerts } from './lib/ruyashield.js';
 import { sweepTrials, syncRuyaLabPlans } from './lib/plans.js';
 import { scanVulnerabilities } from './lib/vulnerabilities.js';
@@ -185,6 +186,7 @@ export default {
         console.log('Ruya Lab plans', await syncRuyaLabPlans(env, at).catch((error) => ({ error: error.message })));
         console.log('Trials', await sweepTrials(env, at).catch((error) => ({ error: error.message })));
         console.log('Agents', await checkSilentAgents(env, at).catch((error) => ({ error: error.message })));
+        console.log('Clarity', await syncDueClarity(env, at).catch((error) => ({ error: error.message })));
       })());
       ctx.waitUntil(refreshRuyaShieldAlerts(env).then(
         (summary) => console.log('RuyaShield alerts', summary),

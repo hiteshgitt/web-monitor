@@ -439,6 +439,21 @@ export const FullReport = ({ report, type = 'full' }) => {
         <p className="text-xs text-ink-muted mt-5">Parts marked &quot;not measured&quot; have no data for this period and are left out of the score, never counted as a pass.</p>
       </Section>}
 
+      {show('performance') && report.visitors?.days > 0 && (<Section title="Visitor experience" aside={`Microsoft Clarity, ${report.visitors.days} day${report.visitors.days === 1 ? '' : 's'} measured`}>
+        <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">
+          <Stat label="Sessions" value={report.visitors.sessions.toLocaleString()} sub={report.visitors.users ? `${report.visitors.users.toLocaleString()} users` : null} />
+          <Stat label="Rage clicks" value={report.visitors.rageClicks == null ? '—' : `${report.visitors.rageClicks}%`} sub="of sessions, daily average" />
+          <Stat label="Dead clicks" value={report.visitors.deadClicks == null ? '—' : `${report.visitors.deadClicks}%`} sub="of sessions, daily average" />
+          <Stat label="Scroll depth" value={report.visitors.scrollDepth == null ? '—' : `${report.visitors.scrollDepth}%`} sub="average" />
+        </div>
+        {report.visitors.topPages?.length > 0 && (
+          <div className="mt-6">
+            <Table caption="Most visited pages (latest day)" head={['Page', 'Visits']} rows={report.visitors.topPages.slice(0, 8).map((p) => [p.url, p.visits == null ? '—' : p.visits.toLocaleString()])} />
+          </div>
+        )}
+        <p className="mt-4 text-xs text-ink-muted">Rage clicks are repeated clicks on one spot, dead clicks are clicks that do nothing. Above about 5% of sessions, visitors are struggling: the heatmaps and recordings in Clarity show where.</p>
+      </Section>)}
+
       {show('security', 'performance') && (<Section title="What to fix first" aside={`${report.actionPlan.length} item${report.actionPlan.length === 1 ? '' : 's'}`}>
         <ActionPlan items={report.actionPlan} />
       </Section>)}

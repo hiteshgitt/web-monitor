@@ -20,6 +20,11 @@ async function call(path, options = {}) {
 
 // "Run check": a real health check now, recorded like a scheduled one.
 export const runSiteCheck = (siteId) => call(`/websites/${siteId}/test`, { method: 'POST' });
+// Microsoft Clarity (Pro)
+export const fetchClarity = (siteId) => call(`/websites/${siteId}/clarity`);
+export const saveClarity = (siteId, body) => call(`/websites/${siteId}/clarity`, { method: 'PUT', body: JSON.stringify(body) });
+export const refreshClarityNow = (siteId) => call(`/websites/${siteId}/clarity/refresh`, { method: 'POST' });
+export const disconnectClarity = (siteId) => call(`/websites/${siteId}/clarity`, { method: 'DELETE' });
 export const listReportShares = (siteId) => call(`/websites/${siteId}/report/shares`);
 export const createReportShare = (siteId, body) => call(`/websites/${siteId}/report/shares`, { method: 'POST', body: JSON.stringify(body) });
 export const revokeReportShare = (siteId, shareId) => call(`/websites/${siteId}/report/shares/${shareId}`, { method: 'DELETE' });

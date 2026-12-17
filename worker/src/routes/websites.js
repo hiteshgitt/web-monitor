@@ -1,4 +1,5 @@
 import { securityActivity } from '../lib/wpSecurity.js';
+import { connectClarity, disconnectClarity, readClarity, refreshClarity, setClarityProject } from '../lib/clarity.js';
 import { accessibilityScanAllowed, readAccessibility, scanAccessibility } from '../lib/accessibility.js';
 import { attestationState, issueAttestation, revokeAttestation } from '../lib/attestation.js';
 import { Hono } from 'hono';
@@ -128,6 +129,7 @@ websites.delete('/:id', async (c) => {
     c.env.DB.prepare('DELETE FROM ga_pending WHERE website_id = ?').bind(id),
     c.env.DB.prepare('DELETE FROM sc_pending WHERE website_id = ?').bind(id),
     c.env.DB.prepare('DELETE FROM vitals_scans WHERE website_id = ?').bind(id),
+    c.env.DB.prepare('DELETE FROM clarity_days WHERE website_id = ?').bind(id),
     c.env.DB.prepare('DELETE FROM security_scans WHERE website_id = ?').bind(id),
     c.env.DB.prepare('DELETE FROM report_shares WHERE website_id = ?').bind(id),
     c.env.DB.prepare('DELETE FROM report_emails WHERE website_id = ?').bind(id),
@@ -179,6 +181,18 @@ websites.post('/:id/accessibility/scan', requirePro, async (c) => {
   await scanAccessibility(c.env, site);
   return c.json({ ...(await readAccessibility(c.env, site.id)), gigwEnabled: Boolean(site.gigw) });
 });
+
+// Microsoft Clarity (Pro): connect with a project's Data Export token, daily visitor-experience numbers.
+websites.get('/:id/clarity', requirePro, async (c) => c.json(await readClarity(c.env, c.get('website'))));
+websites.put('/:id/clarity', requirePro, async (c) => {
+  const body = await c.req.json().catch(() => ({}));
+  const site = c.get('website');
+  // Only the project link changes when no new token is given.
+  if (!body.token && site.clarity_token) return c.json(await setClarityProject(c.env, site, body.project));
+  return c.json(await connectClarity(c.env, site, body));
+});
+websites.post('/:id/clarity/refresh', requirePro, async (c) => c.json(await refreshClarity(c.env, c.get('website'))));
+websites.delete('/:id/clarity', requirePro, async (c) => c.json(await disconnectClarity(c.env, c.get('website'))));
 
 // Security Assessment Attestation (Pro).
 websites.get('/:id/attestation', requirePro, async (c) => c.json(await attestationState(c.env, c.get('user').id, c.get('website'))));

@@ -10,6 +10,31 @@ import { configFindings, runtimeCvss } from './ratings.js';
 import { brandFor } from './branding.js';
 import { readAccessibility } from './accessibility.js';
 import { securityActivity } from './wpSecurity.js';
+import { readClarity } from './clarity.js';
+
+// Microsoft Clarity days in the period: sessions added up, percentages and scroll depth averaged over the days.
+export function visitorExperience(clarity) {
+  const days = clarity?.history || [];
+  if (!clarity?.connected || !days.length) return clarity?.connected ? { connected: true, days: 0, links: clarity.links } : null;
+  const avg = (pick) => {
+    const v = days.map(pick).filter((x) => typeof x === 'number');
+    return v.length ? Math.round((v.reduce((t, x) => t + x, 0) / v.length) * 10) / 10 : null;
+  };
+  const sum = (pick) => days.reduce((t, d) => t + (pick(d) || 0), 0);
+  return {
+    connected: true,
+    days: days.length,
+    sessions: sum((d) => d.sessions),
+    users: sum((d) => d.users),
+    scrollDepth: avg((d) => d.scrollDepth),
+    rageClicks: avg((d) => d.rageClicks?.percent),
+    deadClicks: avg((d) => d.deadClicks?.percent),
+    quickbacks: avg((d) => d.quickbacks?.percent),
+    scriptErrors: avg((d) => d.scriptErrors?.percent),
+    topPages: days[days.length - 1].topPages || [],
+    links: clarity.links,
+  };
+}
 
 // 1 = the last 24 hours, read from the per-minute checks (hour by hour) instead of the daily totals.
 export const REPORT_PERIODS = [1, 7, 30, 90];
@@ -391,6 +416,7 @@ export async function buildReport(env, userId, site, days, now = new Date()) {
 
   const brand = await brandFor(env, userId).catch(() => null);
   const accessibility = await readAccessibility(env, site.id).catch(() => null);
+  const visitors = visitorExperience(await readClarity(env, site, Math.max(days, 1), now).catch(() => null));
   const loginActivity = site.platform === 'wordpress' ? await securityActivity(env, site.id, days, now).catch(() => null) : null;
   const assessment = vulnerabilityAssessment({ patching, security, publicChecks, siteHealth, platform: site.platform });
 
@@ -410,6 +436,7 @@ export async function buildReport(env, userId, site, days, now = new Date()) {
     patching,
     assessment,
     accessibility,
+    visitors,
     loginActivity,
     actionPlan: actionPlan({ uptime, security, publicChecks, speed, siteHealth, seo, patching }),
   };

@@ -4,7 +4,7 @@
 export function deleteCustomerStatements(db, userId) {
   const ownSites = 'SELECT id FROM websites WHERE owner_id = ?';
   return [
-    ...['check_hours', 'check_days', 'incidents', 'vitals_scans', 'security_scans', 'report_shares', 'report_emails'].map((table) => (
+    ...['check_hours', 'check_days', 'incidents', 'vitals_scans', 'clarity_days', 'security_scans', 'report_shares', 'report_emails'].map((table) => (
       db.prepare(`DELETE FROM ${table} WHERE website_id IN (${ownSites})`).bind(userId)
     )),
     db.prepare('DELETE FROM websites WHERE owner_id = ?').bind(userId),
