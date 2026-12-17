@@ -30,10 +30,22 @@ function findRouterDir() {
   return null;
 }
 
+// Next.js 16 `cacheComponents` (15's `experimental.dynamicIO`) fails the production build when a route
+// exports `dynamic` or `runtime`. Our handler reads request headers, so it runs per request on Node anyway.
+const SEGMENT_CONFIG = ["export const dynamic = 'force-dynamic';", "export const runtime = 'nodejs';"];
+function usesCacheComponents() {
+  const config = ['next.config.ts', 'next.config.mts', 'next.config.mjs', 'next.config.js', 'next.config.cjs']
+    .find((f) => fs.existsSync(path.join(root, f)));
+  if (!config) return false;
+  const text = fs.readFileSync(path.join(root, config), 'utf8').replace(/\/\/.*$/gm, '');
+  return /\b(cacheComponents|dynamicIO)\s*:\s*true/.test(text);
+}
+
 function writeRoute() {
   const router = findRouterDir();
   if (!router) fail('No app/ or pages/ folder found. Run this in the root of your Next.js project.');
   const ext = fs.existsSync(path.join(root, 'tsconfig.json')) ? 'ts' : 'js';
+  const cacheComponents = router.type === 'app' && usesCacheComponents();
   const file = router.type === 'app'
     ? path.join(router.dir, 'api', 'webmonitor', '[...slug]', `route.${ext}`)
     : path.join(router.dir, 'api', 'webmonitor', `[...slug].${ext}`);
@@ -41,8 +53,7 @@ function writeRoute() {
     ? [
       '// Web Monitor endpoint (created by `npx webmonitor-nextjs init`)',
       "export { GET } from '@ruyalab/webmonitor-nextjs/app-router';",
-      "export const dynamic = 'force-dynamic';",
-      "export const runtime = 'nodejs';",
+      ...(cacheComponents ? [] : SEGMENT_CONFIG),
       '',
     ].join('\n')
     : [
@@ -53,6 +64,12 @@ function writeRoute() {
 
   const fullPath = path.join(root, file);
   if (fs.existsSync(fullPath) && !flag('force')) {
+    const text = fs.readFileSync(fullPath, 'utf8');
+    if (cacheComponents && SEGMENT_CONFIG.some((line) => text.includes(line))) {
+      fs.writeFileSync(fullPath, text.split('\n').filter((line) => !SEGMENT_CONFIG.includes(line.trim())).join('\n'));
+      console.log(green(`✔ Removed dynamic/runtime from ${file} (cacheComponents rejects them)`));
+      return;
+    }
     console.log(green(`✔ Route already exists: ${file}`));
     return;
   }

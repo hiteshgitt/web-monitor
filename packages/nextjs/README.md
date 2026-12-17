@@ -48,6 +48,10 @@ export const dynamic = 'force-dynamic';
 export const runtime = 'nodejs';
 ```
 
+If `next.config` turns on `cacheComponents` (Next.js 16) or `experimental.dynamicIO` (Next.js 15), leave out the
+`dynamic` and `runtime` lines: the build rejects them. The handler reads request headers, so it still runs on
+every request, on Node.js. `npx webmonitor-nextjs init` handles this for you.
+
 ```ts
 // pages/api/webmonitor/[...slug].ts
 export { default } from '@ruyalab/webmonitor-nextjs/pages-router';

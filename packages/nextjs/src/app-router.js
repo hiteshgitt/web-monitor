@@ -2,6 +2,7 @@
 //   export { GET } from '@ruyalab/webmonitor-nextjs/app-router';
 //   export const dynamic = 'force-dynamic';
 //   export const runtime = 'nodejs';
+// Leave out both `export const` lines when next.config sets cacheComponents: the build rejects them.
 import { handleWebMonitorRequest } from './core.js';
 
 export async function GET(request) {
