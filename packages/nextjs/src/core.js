@@ -10,7 +10,7 @@ import { timingSafeEqual } from 'node:crypto';
 import { errorGroups, errorStore, errorSummary } from './instrumentation.js';
 import { FileScanner } from './filescan.js';
 
-export const VERSION = '1.5.1';
+export const VERSION = '1.5.2';
 export const ENDPOINTS = ['health', 'analytics', 'performance', 'seo', 'security', 'libraries', 'logs', 'recommendations', 'errors', 'filescan'];
 
 const projectRoot = () => process.cwd();
