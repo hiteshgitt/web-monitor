@@ -118,7 +118,12 @@ const ClarityPanel = ({ siteId }) => {
           <>
             {data.error && <p className="text-sm text-warn bg-warn-soft rounded-xl px-4 py-3">Last read failed: {data.error}</p>}
             {!latest && !data.error && <p className="text-sm text-ink-muted">Connected. The first numbers appear after the next daily read.</p>}
-            {latest && (
+            {latest && latest.sessions === 0 && (
+              <p className="text-sm text-ink-soft bg-canvas rounded-xl px-4 py-3">
+                Clarity recorded <b>no visits in the last 24 hours</b>. Check that the Clarity tracking code is on this site (WordPress: the Microsoft Clarity plugin; other sites: the script from Clarity → Settings → Setup in the page head). New projects can take up to 2 hours to show data.
+              </p>
+            )}
+            {latest && latest.sessions !== 0 && (
               <>
                 <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">
                   <Tile label="Sessions (24 h)" value={count(latest.sessions)} sub={latest.users != null ? `${count(latest.users)} users` : null} />

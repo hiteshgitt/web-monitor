@@ -34,6 +34,12 @@ test('summarize: an empty or odd answer gives nulls, not a crash', () => {
   assert.equal(s.sessions, null);
   assert.deepEqual(s.topPages, []);
   assert.equal(summarize(null).sessions, null);
+  // A real answer for a project without visits: zero counts, null averages.
+  const empty = summarize([{ metricName: 'ScrollDepth', information: [{ averageScrollDepth: null }] },
+    { metricName: 'Traffic', information: [{ totalSessionCount: 0, distinctUserCount: 0, pagesPerSessionPercentage: null }] }]);
+  assert.equal(empty.sessions, 0);
+  assert.equal(empty.scrollDepth, null);
+  assert.equal(empty.pagesPerSession, null);
 });
 
 test('project id from an id or any project link; links to heatmaps and recordings', () => {

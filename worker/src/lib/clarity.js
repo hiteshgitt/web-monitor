@@ -4,8 +4,11 @@
 //
 // API: GET https://www.clarity.ms/export-data/api/v1/project-live-insights?numOfDays=1..3[&dimension1..3]
 // Authorization: Bearer <token>. 10 requests per project per day; 401 bad token, 403 not allowed, 429 over the limit.
-// Only the "Traffic" metric's fields are documented, so every other metric is read by loose name matching and the
-// raw metric names are kept in the summary to see what Clarity sent.
+// Only "Traffic" is documented. Seen in a real answer (Dec 2026): metricName DeadClickCount, ExcessiveScroll,
+// RageClickCount, QuickbackClick, ScriptErrorCount, ErrorClickCount ({sessionsCount, sessionsWithMetricPercentage,
+// sessionsWithoutMetricPercentage, pagesViews, subTotal}), ScrollDepth {averageScrollDepth}, Traffic {totalSessionCount,
+// totalBotSessionCount, distinctUserCount, pagesPerSessionPercentage}, EngagementTime {totalTime, activeTime},
+// Browser, Device, OS, Country, PageTitle, ReferrerUrl, PopularPages. Names are still matched loosely.
 import { notificationStatement } from './alerts.js';
 import { ApiError, dayKey, nowIso, parseJson } from './util.js';
 
@@ -32,6 +35,7 @@ export function parseProjectId(input) {
 
 const norm = (s) => String(s || '').toLowerCase().replace(/[^a-z]/g, '');
 const num = (v) => {
+  if (v == null || v === '') return null;   // Clarity sends null when there is no data (no sessions)
   const n = typeof v === 'number' ? v : Number(String(v ?? '').replace(/,/g, ''));
   return Number.isFinite(n) ? n : null;
 };
