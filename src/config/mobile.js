@@ -5,11 +5,12 @@
  */
 export const EARLY_ACCESS_APK = {
   enabled: true,
-  url: 'https://expo.dev/artifacts/eas/wdFMXi6OsD7h1UUNXST3SBTVyZ4BWNN6AHBYHFX50gQ.apk',
-  version: '1.5.1',
+  url: 'https://expo.dev/artifacts/eas/73_85KCW1C7bTpRplw4AmzmNnOU9XMFBP_jaRMyor5Y.apk',
+  version: '1.5.2',
   sizeMb: 75,
-  nextVersion: '1.5.1',
+  nextVersion: '1.5.2',
   whatsNew: [
+    'Add website explains where to get the API key for each platform, with a link to the step-by-step guide',
     'Accessibility (WCAG 2.1 AA): score, issues with fixes, GIGW checks and Scan now (Pro)',
     'Security attestation: status, issue it and open the certificate (Pro)',
     'Backups and caching, and WordPress logins and admin activity (Pro)',
