@@ -329,6 +329,20 @@ const PHP_RELEASES_URL = 'https://endoflife.date/api/php.json';
  * dated on or after the announced release day: the fixed version per branch is that release. Pure.
  * `phpCycles`: endoflife.date rows { cycle, latest, latestReleaseDate, eol }.
  */
+/**
+ * endoflife.date can lag a release by a day or more; php.net's own release list is current. Overlays php.net's
+ * newest version per branch ({ '8.2': { version, date: '17 Dec 2026' } }) on the cycles where it is newer. Pure.
+ */
+export function withPhpNetReleases(cycles, phpNet) {
+  if (!Array.isArray(cycles)) return cycles;
+  return cycles.map((c) => {
+    const r = phpNet?.[c.cycle];
+    const t = r?.date ? Date.parse(`${r.date} UTC`) : NaN;
+    if (!r?.version || Number.isNaN(t) || (c.latest && compareVersions(r.version, c.latest) <= 0)) return c;
+    return { ...c, latest: r.version, latestReleaseDate: new Date(t).toISOString().slice(0, 10) };
+  });
+}
+
 export function phpReleaseFor(advisory, phpCycles, today = new Date()) {
   if (advisory.component !== 'php' || advisory.status !== 'announced' || !advisory.release_at || !Array.isArray(phpCycles)) return null;
   const day = advisory.release_at.slice(0, 10);
@@ -464,7 +478,13 @@ export async function detectReleases(env, cachedReference, at = new Date()) {
   const out = { phpReleased: 0, nodeAdded: 0, wordpressAdded: 0, nextjsAdded: 0, nextjsUpdated: 0 };
   const { results: announced } = await env.DB.prepare(`SELECT * FROM advisories WHERE status = 'announced' AND component = 'php'`).all();
   if (announced.length) {
-    const cycles = await cachedReference(env, 'eol:php', PHP_RELEASES_URL, undefined, 3600e3);
+    const eol = await cachedReference(env, 'eol:php', PHP_RELEASES_URL, undefined, 3600e3);
+    const todayDay = at.toISOString().slice(0, 10);
+    const phpNet = {};
+    for (const c of (Array.isArray(eol) ? eol : []).filter((x) => x.eol > todayDay)) {
+      phpNet[c.cycle] = await cachedReference(env, `phpnet:${c.cycle}`, `https://www.php.net/releases/index.php?json&version=${c.cycle}`, undefined, 1800e3).catch(() => null);
+    }
+    const cycles = withPhpNetReleases(eol, phpNet);
     for (const adv of announced) {
       const fixed = phpReleaseFor(adv, cycles, at);
       if (!fixed) continue;

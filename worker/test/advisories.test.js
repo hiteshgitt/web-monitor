@@ -158,3 +158,18 @@ test('Node.js pre-announcements: the day from the title, announced until that da
   assert.equal(autoAnnounce(node, new Date('2026-12-10T01:00:00Z')), false);
   assert.equal(autoAnnounce({ ...node, title: 'Node.js 24 is LTS' }, new Date('2026-12-02T12:00:00Z')), false);
 });
+
+test('PHP releases: php.net versions are used when endoflife.date lags', async () => {
+  const { withPhpNetReleases, phpReleaseFor } = await import('../src/lib/advisories.js');
+  const eol = [
+    { cycle: '8.6', latest: '8.6.0', latestReleaseDate: '2026-11-19', eol: '2029-12-31' },
+    { cycle: '8.2', latest: '8.2.36', latestReleaseDate: '2026-11-19', eol: '2026-12-31' },
+    { cycle: '8.1', latest: '8.1.34', latestReleaseDate: '2025-12-18', eol: '2025-12-31' },
+  ];
+  const adv = { component: 'php', status: 'announced', release_at: '2026-12-17T14:00:00.000Z', branches: '["*"]' };
+  const at = new Date('2026-12-18T06:00:00Z');
+  assert.equal(phpReleaseFor(adv, eol, at), null);
+  const merged = withPhpNetReleases(eol, { '8.6': { version: '8.6.1', date: '17 Dec 2026' }, '8.2': { version: '8.2.37', date: '17 Dec 2026' } });
+  assert.deepEqual(phpReleaseFor(adv, merged, at), { '8.6': '8.6.1', '8.2': '8.2.37' });
+  assert.equal(withPhpNetReleases(eol, { '8.2': { version: '8.2.35', date: '1 Oct 2026' } })[1].latest, '8.2.36');
+});
