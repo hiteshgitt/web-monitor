@@ -1,5 +1,6 @@
 import React, { useState } from 'react';
-import { X, Globe, Info, Copy, CheckCircle2, Sparkles, Key, Eye } from 'lucide-react';
+import { X, Globe, Info, Copy, CheckCircle2, Sparkles, Key, Eye, HelpCircle, ExternalLink } from 'lucide-react';
+import { KEY_HELP, LATEST_INTEGRATION } from '../config/integrations';
 import ApiService from '../services/api';
 
 const AddWebsiteModal = ({ isOpen, onClose, onAdd, initialUrl = '' }) => {
@@ -201,18 +202,7 @@ const AddWebsiteModal = ({ isOpen, onClose, onAdd, initialUrl = '' }) => {
                   <Eye size={18} className={showApiKey ? 'text-brand-600' : ''} />
                 </button>
               </div>
-              <p className="text-xs text-ink-muted leading-relaxed mt-2">
-                Find your API key in WordPress Settings → Web Monitor API, or in .env files for Laravel/Next.js. The connection is tested before the site is added.
-                {formData.platform === 'wordpress' && (
-                  <>
-                    {' '}
-                    <a href="/downloads/web-monitor-wordpress.zip" className="font-semibold text-brand-700 hover:underline" download>
-                      Download the WordPress plugin (1.1.5)
-                    </a>
-                    , then upload it under Plugins → Add New.
-                  </>
-                )}
-              </p>
+              <KeyHelp platform={formData.platform} />
             </div>
 
             {/* Submit Buttons */}
@@ -246,6 +236,25 @@ const AddWebsiteModal = ({ isOpen, onClose, onAdd, initialUrl = '' }) => {
     </div>
   );
 };
+
+// Where the key comes from for the chosen platform, with the full guide on the Integrations page.
+function KeyHelp({ platform }) {
+  const help = KEY_HELP[platform] || KEY_HELP.other;
+  return (
+    <div className="mt-2 rounded-xl border border-brand-100 bg-white p-3.5 text-xs text-ink-soft leading-relaxed space-y-2">
+      <div className="font-bold text-ink flex items-center gap-1.5"><HelpCircle size={14} className="text-brand-600" /> Where do I get the key?</div>
+      <ol className="list-decimal pl-4 space-y-1">{help.steps.map((step) => <li key={step}>{step}</li>)}</ol>
+      {help.code && <pre className="rounded-lg bg-ink text-white/90 px-3 py-2 font-mono text-[11px] whitespace-pre-wrap break-all">{help.code}</pre>}
+      <div className="flex flex-wrap gap-x-4 gap-y-1 pt-0.5">
+        {platform === 'wordpress' && (
+          <a href="/downloads/web-monitor-wordpress.zip" download className="font-bold text-brand-700 hover:underline">Download the plugin ({LATEST_INTEGRATION.wordpress.version})</a>
+        )}
+        <a href={`/integrations#${help.guide}`} target="_blank" rel="noreferrer" className="font-bold text-brand-700 hover:underline inline-flex items-center gap-1">Step-by-step guide <ExternalLink size={12} /></a>
+      </div>
+      <p className="text-ink-muted">The connection is tested with this key before the site is added.</p>
+    </div>
+  );
+}
 
 export default AddWebsiteModal;
 

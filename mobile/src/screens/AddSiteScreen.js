@@ -1,10 +1,11 @@
 import { useState } from 'react';
 import {
-  ActivityIndicator, Pressable, ScrollView, StyleSheet, Text, TextInput, View,
+  ActivityIndicator, Linking, Pressable, ScrollView, StyleSheet, Text, TextInput, View,
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { api } from '../api';
 import { colors } from '../theme';
+import { GUIDE_URL, KEY_HELP } from '../keyHelp';
 
 const PLATFORMS = [
   { id: 'wordpress', label: 'WordPress' },
@@ -79,12 +80,30 @@ export default function AddSiteScreen({ session, onBack, onAdded, onExpired }) {
           })}
         </View>
         <Field label="API key" value={apiKey} onChangeText={setApiKey} placeholder="From the site integration" autoCapitalize="none" secureTextEntry />
+        <KeyHelp platform={platform} />
         {error ? <Text style={styles.error}>{error}</Text> : null}
         <Pressable onPress={save} disabled={busy} style={styles.save}>
           {busy ? <ActivityIndicator color={colors.white} /> : <Text style={styles.saveText}>Verify & add</Text>}
         </Pressable>
       </ScrollView>
     </SafeAreaView>
+  );
+}
+
+// Where the key comes from for the chosen platform, with the full guide on the website.
+function KeyHelp({ platform }) {
+  const help = KEY_HELP[platform] || KEY_HELP.other;
+  return (
+    <View style={styles.help}>
+      <Text style={styles.helpTitle}>Where do I get the key?</Text>
+      {help.steps.map((step, i) => (
+        <Text key={step} style={styles.helpText}>{i + 1}. {step}</Text>
+      ))}
+      {help.code ? <Text selectable style={styles.helpCode}>{help.code}</Text> : null}
+      <Pressable onPress={() => Linking.openURL(`${GUIDE_URL}#${help.guide}`)} hitSlop={6}>
+        <Text style={styles.helpLink}>Open the step-by-step guide ›</Text>
+      </Pressable>
+    </View>
   );
 }
 
@@ -128,6 +147,11 @@ const styles = StyleSheet.create({
   pillText: { color: colors.inkSoft, fontSize: 12, fontWeight: '800' },
   pillTextOn: { color: colors.white },
   error: { color: colors.bad, fontWeight: '700' },
+  help: { backgroundColor: colors.white, borderRadius: 14, borderWidth: 1, borderColor: colors.line, padding: 14, gap: 6 },
+  helpTitle: { color: colors.ink, fontSize: 14, fontWeight: '800' },
+  helpText: { color: colors.inkSoft, fontSize: 13, lineHeight: 19 },
+  helpCode: { backgroundColor: colors.ink, color: colors.white, borderRadius: 10, padding: 10, fontSize: 12, fontFamily: 'monospace' },
+  helpLink: { color: colors.brand, fontSize: 13, fontWeight: '800', paddingTop: 2 },
   save: { marginTop: 8, backgroundColor: colors.brand, borderRadius: 14, paddingVertical: 14, alignItems: 'center' },
   saveText: { color: colors.white, fontWeight: '800', letterSpacing: 0.4, textTransform: 'uppercase' },
 });
